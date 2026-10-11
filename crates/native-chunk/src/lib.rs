@@ -1,5 +1,6 @@
 pub mod chunk;
 pub mod packet_snapshot;
+pub mod random_tick;
 pub mod registry;
 pub mod section;
 pub mod tick_scheduler;

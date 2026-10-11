@@ -1957,3 +1957,54 @@ pub unsafe extern "system" fn Java_com_rustcraft_bridge_TickSchedulerHook_tickCl
     }));
     outcome.unwrap_or(-1)
 }
+
+// ===================== M3-B: native random block-tick selection =====================
+
+/// Per-chunk candidate plan (M3-B): Rust advances the World.updateLCG
+/// int LCG and derives candidate positions for every needsRandomTick-
+/// eligible section (bit i of section_mask) x speed attempts, in vanilla
+/// order. Out buffer (i32 LE): [0]=advanced LCG state, [1]=candidate
+/// count, then count x (section, x, y, z). Returns total ints written,
+/// or negative on error (caller keeps the LCG untouched and runs
+/// vanilla). Buffer overflow is an error, never a truncation.
+#[no_mangle]
+pub unsafe extern "system" fn Java_com_rustcraft_bridge_TickRandomHook_randomPlan(
+    _env: *mut c_void,
+    _clazz: *mut c_void,
+    lcg: i32,
+    speed: i32,
+    section_mask: i32,
+    out_addr: i64,
+    out_cap_ints: i32,
+) -> i32 {
+    let outcome = catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if out_addr == 0 || out_cap_ints < 2 || speed < 0 {
+            return -4i32;
+        }
+        let (plan, end) = native_chunk::random_tick::plan(
+            native_chunk::random_tick::Lcg(lcg),
+            section_mask as u32,
+            speed as u8,
+        );
+        let need = 2 + plan.len() * 4;
+        if need > out_cap_ints as usize {
+            return -3i32; // unsupported speed/section fan-out: fail closed
+        }
+        let out = std::slice::from_raw_parts_mut(out_addr as *mut i32, out_cap_ints as usize);
+        out[0] = end.0;
+        out[1] = plan.len() as i32;
+        let mut w = 2;
+        for c in &plan {
+            out[w] = c.section as i32;
+            out[w + 1] = c.x as i32;
+            out[w + 2] = c.y as i32;
+            out[w + 3] = c.z as i32;
+            w += 4;
+        }
+        for v in out[..need].iter_mut() {
+            *v = v.to_le();
+        }
+        need as i32
+    }));
+    outcome.unwrap_or(-99)
+}
