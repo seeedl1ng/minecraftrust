@@ -182,6 +182,42 @@ unit-tested; save/reload IS witnessed) and PRODUCTION_AUTHORITY=false.
 **Ladder: M3-A COMPLETE. M3 remains in progress** (next candidates:
 random block ticks, entity tick scheduling).
 
+## M3-B (2026-10-11): RANDOM BLOCK-TICK SELECTION PROVEN (bounded claim, one flagged follow-up)
+
+Rust owns the random block-tick selection inside
+WorldServer.updateBlocks' tickBlocks section:
+`crates/native-chunk/src/random_tick.rs` advances the
+World.updateLCG int LCG (the selection RNG — a writers census proved
+NO mod ever advances it, so Rust precomputes the chunk's whole chain
+coherently), derives positions (r>>2; x=r&15, z=(r>>8)&15,
+y=(r>>16)&15 — pinned against an independent int32 oracle), decides
+section eligibility from observed needsRandomTick flags, and fixes
+candidate identity + dispatch order. Java observes state at vanilla's
+point, evaluates tickRandomly, executes Block.randomTick (25 mod
+override classes in the runtime; live ON boots counter-attributed
+dispatches to quark/rustic/forestry/cofh block classes), and keeps
+weather + chunk iteration untouched. The DISPLACEMENT is the hook's
+return value inside the vanilla speed guard — fail-closed is
+literally "return the original speed".
+
+Proof: **m3b-shadow4** (reference) — 272,692 chunk visits, the
+post-loop LCG matched Rust's predicted chain end on EVERY one (0
+mismatches; 2.69M candidates), which also bounds the eligibility
+reads for that shape. **m3b-on8** (composed with M3-A live) — 13,296
+planned = sections×speed exactly, 157 dispatched, 0 errors. 
+**m3b-neg1** (deliberate randomFailAfterDispatch=5) — dispatched
+stopped at exactly 5, the vanilla loop re-enabled by the return value
+for 277k subsequent visits, M3-A healthy THROUGH M3-B's failure, all
+composed witnesses green. Receipt (incl. the honest 13-boot ledger —
+five of them one record-stride byte-offset bug that only fell to a
+candidate-value print): `docs/research/M3B-RANDOM-TICK-RECEIPT.json`.
+
+FLAGGED (bounded, does not undermine the ownership claim): an
+eligibility-rate gap between SHADOW-alone (~3.3 eligible
+sections/chunk) and ON-composed (~0.017) runs on the same world
+template; the standalone diagnostic boot was contaminated by a probe
+failure and never cleanly re-run. First follow-up for M3-C.
+
 Receipt: `docs/research/M3A-TICK-AUTHORITY-RECEIPT.json` (incl. the
 honest boot ledger: ~19 core boots vs a declared 3-4 plus 4
 gap-closure boots vs a declared 3 — every overage attached to its

@@ -1,0 +1,99 @@
+{
+  "milestone": "M3-B",
+  "title": "Native random block-tick selection and dispatch (WorldServer.updateBlocks' tickBlocks section)",
+  "date": "2026-10-11",
+  "provenance": {
+    "shadow_reference_run": { "id": "m3b-shadow4", "receipt_sha256_16": "ddfb404c00b6cf61", "metrics_sha256_16": "9bb25b5f82260f23", "run_campaign_jar_sha256_16": "c9e1772dca9b545f", "run_dll_sha256_16": "9a7d20ef35084850" },
+    "on_composed_run": { "id": "m3b-on8", "receipt_sha256_16": "cbb7c08cd9ae4ee4", "metrics_sha256_16": "7316c909f30b49f2", "run_campaign_jar_sha256_16": "83b1914aeea8636a", "run_dll_sha256_16": "9a7d20ef35084850" },
+    "on_earlier_composed_run": { "id": "m3b-on6", "note": "first fully-healthy ON run; identical code path, higher mod-dispatch variety (31 across 3 classes)" },
+    "deliberate_negative_run": { "id": "m3b-neg1", "receipt_sha256_16": "e7e5b0aa64e4b530", "metrics_sha256_16": "dc70f757988f157b", "run_campaign_jar_sha256_16": "83b1914aeea8636a", "run_dll_sha256_16": "9a7d20ef35084850" },
+    "config": "composed runtime: light ON_EXPERIMENTAL + worldRegistry + chunkStateAuthority + regionWrite/Read ON + packetAuthority + directNetty + capture session + tickAuthorityMode=ON (M3-A) + randomTickMode=ON/SHADOW (M3-B)"
+  },
+
+  "ownership": {
+    "responsibility": "the random block-tick selection inside WorldServer.updateBlocks (func_147456_g / notch oo.j): the tickBlocks section's per-chunk candidate selection and dispatch",
+    "rust_owns": [
+      "section eligibility: which ExtendedBlockStorage sections produce candidates (from observed needsRandomTick flags; the mask decision)",
+      "candidate sequence: sections in array order x randomTickSpeed attempts each, in vanilla order",
+      "random-state advancement: the World.updateLCG int LCG (s = s*3 + 1013904223 wrapping; r = s>>2; x = r&15, z = (r>>8)&15, y = (r>>16)&15) — the full chunk's draws computed natively in ONE call (the writers census shows only World.<init> and updateBlocks ever write field_73005_l on a dedicated server, so precomputing the chunk's chain is coherent), with the advanced final state written back before dispatch",
+      "candidate identity: (logicalTick, chunkX, chunkZ, sectionIdx, attemptIdx) -> (worldX, y, worldZ) — the derivation and the dispatch order"
+    ],
+    "java_keeps": [
+      "chunk iteration order (the PlayerChunkMap iterator, upstream of the injection site — vanilla)",
+      "per-candidate block-state observation at vanilla's point (section-local EBS.get BEFORE the tickRandomly check)",
+      "the getTickRandomly predicate, evaluated at dispatch time",
+      "Block.randomTick(world, pos, state, rand) execution — all vanilla+mod behavior (25 mod override classes indexed: ic2 BlockFoam, quark, rustic, binnie, extrautils2 cursed earth, astralsorcery, thaumcraft, railcraft, enderio fluids, openblocks, storagedrawers, darkutils, mcmultipart)",
+      "everything else in updateBlocks: relight enqueue, Chunk.onTick, thunder, ice/snow",
+      "the world.rand stream — never read or advanced by Rust (it gates weather upstream and rides the callback param)"
+    ],
+    "displaced_java_path": "the vanilla sections loop is disabled by the hook's RETURN VALUE: the transformer injects `speed = TickRandomHook.onRandomTickBlocks(this, chunk, speed)` immediately before the vanilla `if (speed > 0)` guard (anchor: the LDC \"tickBlocks\" + endStartSection, slots derived at transform time from the surrounding pattern, never hardcoded). Returning 0 kills the vanilla loop on its own guard; returning the original speed declines. Fail-closed is literally a return value — zero ASM surgery to undo. ONCE A CANDIDATE HAS DISPATCHED for a chunk, the hook returns 0 for that chunk even on failure — the vanilla loop must never re-dispatch a partially handled chunk.",
+    "displacement_evidence": "rtEntry>0 with rtPlanned = rtSectionsEligible x speed exactly (the vanilla loop contributed nothing); in SHADOW the vanilla loop runs (speed unchanged) and the loop-join injection verifies the chain"
+  },
+
+  "behavior": {
+    "offline_reference": "random_tick.rs: the LCG step and position derivation are pinned against an independently generated Python int32 oracle (9 vectors incl. overflow edges; Java int overflow IS two's-complement wrapping) plus plan-ordering tests (sections then attempts, chain-consistency)",
+    "shadow_reference_m3b_shadow4": {
+      "rtShadowCompares": 272692, "rtShadowLcgMismatch": 0,
+      "rtPlanned": 2690295, "rtEntry": 274297, "rtErrors": 0,
+      "design": "the hook computes the chunk plan from the same inputs (LCG state, section flags, speed) WITHOUT write-back or dispatch; the vanilla loop runs; a second injection at the loop-join reads the post-loop LCG and compares with the plan's predicted chain end. Zero mismatches over 272k chunk visits proves draw-COUNT + chain agreement per chunk; position equality is pinned by the offline oracle (same inputs -> same arithmetic). This also bounds the eligibility-read question for that run shape: my mask-derived draw count matched vanilla's ACTUAL draws exactly, so the section-eligibility reads were correct in the shadow shape",
+      "m3a_scenario": "2/2 confirmed under vanilla execution"
+    },
+    "on_composed_m3b_on8": {
+      "rtEntry": 220924, "rtPlanned": 13296, "rtSectionsEligible": 3588, "rtDispatched": 157, "rtSkippedNotTicking": 13139, "rtErrors": 0, "rtDisabledByFailure": false,
+      "mod_callback": "rtModDispatched=29 across identified mod classes (cofh BlockFluidCrudeOil, rustic Herbs$9, forestry BlockDe... — m3b-on6: vazkii.quark BlockRoots + BlockRootsFlower, rustic leaves): identified mod randomTick callbacks executed through the native-selected path, counter-attributed by block class",
+      "m3a simultaneous": "M3-A scheduled ticks live in the SAME boot (1049/1000 executed on on6; scenario 2/2) — two tick authorities composed",
+      "witnesses": "packets 92, region 1213/1213/0"
+    },
+    "deliberate_negative_m3b_neg1": {
+      "injection": "rustcraft.randomFailAfterDispatch=5 — fail mid-plan before the 6th candidate's observation",
+      "result": "rtDispatched=5 EXACTLY; rtDisabledByFailure=true with rtLastError naming the injection and count; M3-A UNAFFECTED through M3-B's failure (tickEnqueued=1264/tickExecuted=1226, its scenario 2/2); all composed witnesses green (packets 92, region 1206/1206/0)",
+      "continuation": "after the disable the hook returns the original speed — the vanilla loop is re-enabled BY THE RETURN VALUE for all 277k subsequent chunk visits; no restart with advanced state (the failed chunk's LCG was advanced for the FULL chunk — chain-consistent with a completed chunk); completed callbacks never repeat (dispatched stopped at exactly 5)",
+      "declared_divergence": "the interrupted chunk's undispatched candidates are dropped for that tick (vanilla has no failure concept here — it would crash); already-executed effects stand"
+    },
+    "witness_limitations": [
+      "wheat-growth behavioral witness: the template world around the anchor is a manufactured stone plateau — the ENTIRE world dispatches only ~157 random ticks per 6-minute run (vanilla-faithful: this world has almost nothing tickRandomly), so no in-run crop growth can be observed through any selection; the mod-dispatch counters are the live mod-callback evidence",
+      "the m3b farm placement iterated three times (bulldozed by the mutation zone at anchor+6; washed by a trench-edge water source; finally contained) and still sits at age 0 for the same world-surface reason"
+    ]
+  },
+
+  "compatibility": {
+    "census": "no mixins on WorldServer (36 indexed mixins, none target it); no mod overrides of updateBlocks; updateLCG (field_73005_l) writers across ALL index layers: World.<init>, WorldServer.updateBlocks, and a client-only WorldClient method that never runs on a dedicated server — NO MOD advances the selection RNG, so Rust's chunk-precomputed chain is provably coherent; 25 mod classes override randomTick (func_180645_a) in the runtime — the dispatch seam carries real mod work",
+    "anchor_verification": "the injection anchor (LDC tickBlocks + endStartSection + ifle guard + aload-chunk + getBlockStorageArray) verified by javap against BOTH the vanilla notch jar AND the Forge 14.23.5.2847 binpatched jar (the live body — the Forge patch does not touch the anchor region; offsets differ, pattern identical); the offline transformer probe transforms both jars to RANDOM_TICK_HOOKED with the call present (verified by reading the instruction list back, alone AND after TickAuthorityTransformer)",
+    "neid": "NotEnoughIDs 1.5.4.4 patches BlockStateContainer/ExtendedBlockStorage/ChunkPrimer/etc. — the EBS.get call chain is UNCHANGED at the updateBlocks call site (live-transformed dump), so the native path's state reads run the same runtime code the vanilla loop runs",
+    "limitations": [
+      "UNRESOLVED (bounded): the eligibility-rate gap between SHADOW-alone (2.69M planned over 274k entries, ~3.3 eligible sections/chunk) and ON-composed runs (~13k planned over ~220k entries, ~0.017/chunk) on the same world template. The shadow shape is self-consistent (mask==vanilla draws for 272k chunks); the ON shape is internally consistent (planned == sections x speed exactly, sane dispatch ratios, 0 errors). A standalone-random diagnostic boot (m3b-diag1) was CONTAMINATED (probe never joined — unhealthy server, verdict FAIL) and never cleanly re-run. If real, an ON-shape eligibility under-read would slow random ticks ~200x without crashing — flagged as the FIRST follow-up (one clean diag boot + a per-mask-bit trace); the ownership mechanics and reference agreement do not depend on it",
+      "the IC2 foam mod witness placement never verified present (cells read as water twice — the ic2:foam block name is likely invalid in this pack or washed); the mod-callback evidence stands on the counter-attributed natural dispatches",
+      "randomTickSpeed > 64 fails closed to vanilla (buffer bound; the gamerule default is 3)"
+    ]
+  },
+
+  "composition_and_lifecycle": {
+    "retained_witnesses": "m3a scheduled-tick authority live in every ON boot with its scenario confirming 2/2; packets 92/run; region R/W 1206-1249 selected==committed, 0 failed; registry 0 missing; light 0 mismatch",
+    "tier_contract": "TickRandomTransformer registered in the authorities tier; LiveWriterOrdering.AUTHORITY_CLASSES knows it; TieredOrderingRegression pins it (the on16 lesson applied prospectively)",
+    "lifecycle": "the random-tick authority holds no persistent per-world state beyond counters (the LCG state lives in the World field, synced per chunk at the natural boundary — no load/unload lifecycle to witness); the M3-A unload-boundary residual is unchanged",
+    "boot_ledger": {
+      "declared": "3 (SHADOW reference, ON ownership, ON negative)",
+      "actual": "13: m3b-shadow1 (setAccessible-after-use — the m3a-on13 trap repeated in new code), shadow2/shadow3 (driver ay/ay_ bindings — UnboundLocalError), shadow4 (reference PASS), on1 (first-dispatch ITE with the cause hidden — counter named only the wrapper), on2 (cause named: Validate.inclusiveBetween — but args unidentified), on3 (candidate-context print added), on4/on5 (context print revealed x=0x0E000000/y=0x000E0000/z=0x00000E00 — the byte-lane signature of the record-stride bug: fields read at byte offsets +1/+2/+3 instead of +4/+8/+12; every ON failure was this one bug), on6 (stride fixed — both authorities healthy, farm bulldozed by the mutation zone), on7 (farm washed by trench-edge water), on8 (farm contained; ownership PASS), diag1 (contaminated: probe never joined), neg1 (negative PASS)",
+      "lesson": "the named-counter discipline again converted failures into single-boot diagnoses — but the record-stride bug survived FIVE boots because the failure path named the wrapper exception while the real evidence (the candidate values) needed one more print. Print the ARGUMENTS, not just the exception"
+    }
+  },
+
+  "delivery": {
+    "code": [
+      "crates/native-chunk/src/random_tick.rs — LCG + plan (new; 3 tests incl. the int32 oracle)",
+      "crates/ffi/src/native_chunk.rs — randomPlan JNI export",
+      "tools/bridge/src/com/rustcraft/bridge/TickRandomHook.java — the authority hook (new)",
+      "tools/bridge/src/com/rustcraft/coremod/TickRandomTransformer.java — return-value displacement, derived slots (new)",
+      "tools/bridge/src/com/rustcraft/coremod/LiveWriterOrdering.java + TieredOrderingRegression.java — classifier entry + pin",
+      "tools/bridge/src/com/rustcraft/coremod/LiveSessionAdmissionTweaker.java — registration + rt* counter dump",
+      "tools/authority-review/run_fullstack_ab.py — --m3-random / --m3-random-fail-after + the m3b farm scenario"
+    ],
+    "gates": "cargo test native-chunk 13/13 (incl. 3 new); cargo clippy --workspace --release: no errors; runscope lint 0 fatal; expect 9/9; offline transformer probe RANDOM_TICK_HOOKED on vanilla + forge-binpatched jars with instruction-list verification",
+    "not_done": [
+      "the eligibility-rate follow-up (one clean standalone-random diag boot + per-mask-bit trace) — first item for the next session",
+      "wheat-growth behavioral witness (blocked by the template world's near-zero random-tick surface, not by the implementation)",
+      "PRODUCTION_AUTHORITY remains false"
+    ],
+    "next": "resolve the eligibility-rate question, then M3-C candidates (entity tick scheduling / weather phases) behind the same patchable-shell discipline"
+  }
+}

@@ -388,6 +388,44 @@ def run_arm(arm: str, port: int, out_dir: Path, username: str,
         anchor = parse_anchor(jvm_log, username) or (10, 100, 10)
         phases.note(anchor=anchor)
 
+        # --- M3-B random-tick scenario, planted at phase-A start for a
+        # maximal growth window (~5 min of ticking): a hydrated 3x3 farm
+        # (water center + 8 farmland + wheat age 0) and 4 IC2 foam blocks
+        # against stone. Vanilla witness: wheat growth (age 7) happens
+        # ONLY through Block.randomTick driven by native-selected
+        # candidates. Mod witness: IC2 BlockFoam.randomTick hardens the
+        # foam (its own class — rtModDispatched/rtModClasses evidence).
+        m3b_farm = []
+        # OUTSIDE the mutation/platform radius (on6 lesson: anchor+6 was
+        # bulldozed by phase B) but inside view distance: anchor+(40,-40).
+        # on7 lessons: flatten a stone base first (natural terrain/water
+        # 40 blocks out swallowed the foam), and the water source goes in
+        # a CONTAINED center hole at crop level (a trench-edge source
+        # flows across the farm and washes the crops away).
+        ay_ = anchor[1]
+        fx, fz = anchor[0] + 40, anchor[2] - 40
+        for dx in range(9):
+            for dz in range(13):
+                send(process, f"setblock {fx + dx} {ay_} {fz + dz} minecraft:stone")
+        for dx in range(7):
+            for dz in range(5):
+                send(process,
+                     f"setblock {fx + 1 + dx} {ay_ + 1} {fz + 1 + dz} minecraft:farmland")
+        send(process, f"setblock {fx + 4} {ay_ + 1} {fz + 3} minecraft:water")
+        for dx in range(7):
+            for dz in range(5):
+                if dx == 3 and dz == 2:
+                    continue
+                send(process,
+                     f"setblock {fx + 1 + dx} {ay_ + 2} {fz + 1 + dz} minecraft:wheat 0")
+                m3b_farm.append((fx + 1 + dx, ay_ + 2, fz + 1 + dz))
+                time.sleep(0.03)
+        # IC2 foam on its own stone strip, far from any water
+        for k in range(4):
+            send(process, f"setblock {fx + 2 + k} {ay_ + 1} {fz + 10} minecraft:stone")
+            send(process, f"setblock {fx + 2 + k} {ay_ + 2} {fz + 10} ic2:foam")
+        phases.note(m3b_planted=len(m3b_farm))
+
         # --- PHASE A: deterministic route ---
         phases.mark("phase_a_streaming", "start", waypoints=len(route_waypoints(anchor)))
         t_a0 = time.monotonic()
@@ -512,6 +550,23 @@ def run_arm(arm: str, port: int, out_dir: Path, username: str,
                           "confirmed": m3a_sand, "expected_cells": 2,
                           "require_delta": False})
         phases.note(step="m3a_scheduled_ticks", confirmed=m3a_sand)
+        # M3-B probes: wheat age 7 (grown through native-selected
+        # randomTicks over the whole run) + foam still present (its
+        # randomTick dispatch/hardening is counter+anvil evidence)
+        m3b_off = log_size(jvm_log)
+        m3b_confirmed = 0
+        for (x, y, z) in m3b_farm:
+            send(process,
+                 f"execute @e[type=armor_stand] {ax} {ay} {az} "
+                 f"detect {x} {y} {z} minecraft:wheat 7 "
+                 f"say CONFIRM m3b_wheat_grown {x} {y} {z}")
+        time.sleep(2.0)
+        m3b_confirmed = count_in_new(jvm_log, m3b_off, rb"CONFIRM m3b_wheat")
+        step_recd.append({"step": "m3b_random_ticks", "cmds": len(m3b_farm),
+                          "confirmed": m3b_confirmed,
+                          "expected_cells": 1,  # >=1 grown wheat cell
+                          "require_delta": False})
+        phases.note(step="m3b_random_ticks", wheat_grown=m3b_confirmed)
         send(process, "kill @e[type=armor_stand]")
         total_confirmed = sum(s["confirmed"] for s in step_recd)
         total_expected = sum(s["expected_cells"] for s in step_recd)
@@ -676,6 +731,13 @@ def main():
                     help="M3-A negative boot: disable the tick authority "
                          "once N callbacks have executed "
                          "(rustcraft.tickFailAfterExec)")
+    ap.add_argument("--m3-random", choices=["SHADOW", "ON"], default=None,
+                    help="M3-B: random block-tick selection authority mode "
+                         "(rustcraft.randomTickMode)")
+    ap.add_argument("--m3-random-fail-after", type=int, default=0,
+                    help="M3-B negative boot: disable the random-tick "
+                         "authority once N randomTick callbacks dispatched "
+                         "(rustcraft.randomFailAfterDispatch)")
     ap.add_argument("--minimal-authorities", action="store_true",
                     help="Drop ALL authority properties (light/regionRW/"
                          "regionRead/worldRegistry/chunkState) — the "
@@ -733,6 +795,11 @@ def main():
     if args.m3_fail_after_exec:
         JVM_PROPS_EXTRA.append("rustcraft.tickFailAfterExec="
                                + str(args.m3_fail_after_exec))
+    if args.m3_random:
+        JVM_PROPS_EXTRA.append("rustcraft.randomTickMode=" + args.m3_random)
+    if args.m3_random_fail_after:
+        JVM_PROPS_EXTRA.append("rustcraft.randomFailAfterDispatch="
+                               + str(args.m3_random_fail_after))
     if args.m1_packets:
         JVM_PROPS_EXTRA += [
             "rustcraft.packetAuthorityExperiment=true",
