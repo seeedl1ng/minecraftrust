@@ -64,6 +64,7 @@ public final class TieredOrderingRegression {
         // M3-A: an unclassified authority lands in the foreign prefix live
         // (on16 measured chain) — the regression must pin every authority
         check(LiveWriterOrdering.classifyAuthority("com.rustcraft.coremod.TickAuthorityTransformer"), "tick authority class recognized");
+        check(LiveWriterOrdering.classifyAuthority("com.rustcraft.coremod.TickRandomTransformer"), "random-tick authority class recognized");
         check(!LiveWriterOrdering.classifyWriter("com.rustcraft.coremod.WorldLightTransformer"), "authority is not a writer");
         check(!LiveWriterOrdering.classifyAuthority("foreignX"), "foreign is neither");
 

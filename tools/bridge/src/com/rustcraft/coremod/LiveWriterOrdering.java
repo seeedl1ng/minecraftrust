@@ -75,6 +75,8 @@ public final class LiveWriterOrdering {
             // authority as foreign and moved it into the foreign prefix
             // (on16 measured chain, position 3 — before deobf)
             "com.rustcraft.coremod.TickAuthorityTransformer",
+            // M3-B: same trap class — every authority must be classified
+            "com.rustcraft.coremod.TickRandomTransformer",
     };
 
     private static volatile String measured = "NOT_YET_MEASURED";

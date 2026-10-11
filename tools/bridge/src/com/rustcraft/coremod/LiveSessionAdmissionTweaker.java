@@ -149,6 +149,17 @@ public final class LiveSessionAdmissionTweaker implements ITweaker {
                 System.out.println("[RustCraft-Tick] scheduler authority registered:"
                         + " mode=" + System.getProperty("rustcraft.tickAuthorityMode"));
             }
+            // M3-B: native random block-tick selection (authorities tier).
+            // Self-gates on rustcraft.randomTickMode; the displacement is
+            // the hook's return value inside updateBlocks' tickBlocks
+            // guard, fail-closed.
+            if (!"OFF".equalsIgnoreCase(System.getProperty(
+                    "rustcraft.randomTickMode", "OFF"))) {
+                cl.registerTransformer(
+                        "com.rustcraft.coremod.TickRandomTransformer");
+                System.out.println("[RustCraft-RandomTick] random-tick authority registered:"
+                        + " mode=" + System.getProperty("rustcraft.randomTickMode"));
+            }
             // LIVE region write authority (RUST_REGION_WRITE_AUTHORITY,
             // default OFF): rewrites only the RegionFile write/close seams and
             // self-gates on rustcraft.regionWriteExperiment. Registered with
@@ -387,6 +398,36 @@ public final class LiveSessionAdmissionTweaker implements ITweaker {
                                     .append(com.rustcraft.bridge.TickSchedulerHook.SHADOW_COUNT_MISMATCH.get())
                                     .append("\ntickStatus=")
                                     .append(com.rustcraft.coremod.TickAuthorityTransformer.lastStatus)
+                                    // M3-B: random block-tick selection counters
+                                    .append("\nrtEntry=")
+                                    .append(com.rustcraft.bridge.TickRandomHook.ENTRY.get())
+                                    .append("\nrtPlanned=")
+                                    .append(com.rustcraft.bridge.TickRandomHook.PLANNED.get())
+                                    .append("\nrtSectionsEligible=")
+                                    .append(com.rustcraft.bridge.TickRandomHook.SECTIONS_ELIGIBLE.get())
+                                    .append("\nrtDispatched=")
+                                    .append(com.rustcraft.bridge.TickRandomHook.DISPATCHED.get())
+                                    .append("\nrtSkippedNotTicking=")
+                                    .append(com.rustcraft.bridge.TickRandomHook.SKIPPED_NOT_TICKING.get())
+                                    .append("\nrtModDispatched=")
+                                    .append(com.rustcraft.bridge.TickRandomHook.MOD_DISPATCHED.get())
+                                    .append("\nrtShadowCompares=")
+                                    .append(com.rustcraft.bridge.TickRandomHook.SHADOW_COMPARES.get())
+                                    .append("\nrtShadowLcgMismatch=")
+                                    .append(com.rustcraft.bridge.TickRandomHook.SHADOW_LCG_MISMATCH.get())
+                                    .append("\nrtReflectFail=")
+                                    .append(com.rustcraft.bridge.TickRandomHook.REFLECT_FAIL.get())
+                                    .append("\nrtErrors=")
+                                    .append(com.rustcraft.bridge.TickRandomHook.ERRORS.get())
+                                    .append("\nrtStatus=")
+                                    .append(com.rustcraft.coremod.TickRandomTransformer.lastStatus)
+                                    .append("\nrtModClasses=")
+                                    .append(String.join(",",
+                                            com.rustcraft.bridge.TickRandomHook.MOD_CLASSES_SEEN))
+                                    .append("\nrtDisabledByFailure=")
+                                    .append(com.rustcraft.bridge.TickRandomHook.DISABLED_BY_FAILURE)
+                                    .append("\nrtLastError=")
+                                    .append(com.rustcraft.bridge.TickRandomHook.LAST_ERROR)
                                     .append("\ntickDisabledByFailure=")
                                     .append(com.rustcraft.bridge.TickSchedulerHook.DISABLED_BY_FAILURE)
                                     .append("\ntickLastError=")

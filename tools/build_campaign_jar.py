@@ -42,6 +42,7 @@ CRITICAL_EXPORTS = [
         b"Java_com_rustcraft_bridge_TickSchedulerHook_tickAdopt",
         b"Java_com_rustcraft_bridge_TickSchedulerHook_tickPendingCount",
         b"Java_com_rustcraft_bridge_TickSchedulerHook_tickClear",
+        b"Java_com_rustcraft_bridge_TickRandomHook_randomPlan",
     ]
 
 
@@ -385,6 +386,8 @@ def main():
         ROOT / "tools/bridge/src/com/rustcraft/coremod/CheckLightAuthorityTransformer.java",
         ROOT / "tools/bridge/src/com/rustcraft/coremod/TickAuthorityTransformer.java",
         ROOT / "tools/bridge/src/com/rustcraft/bridge/TickSchedulerHook.java",
+        ROOT / "tools/bridge/src/com/rustcraft/coremod/TickRandomTransformer.java",
+        ROOT / "tools/bridge/src/com/rustcraft/bridge/TickRandomHook.java",
         ROOT / "tools/bridge/src/com/rustcraft/bridge/LightBatchCtx.java",
         ROOT / "tools/bridge/src/com/rustcraft/bridge/WorldLightHook.java",
         ROOT / "tools/bridge/src/com/rustcraft/coremod/WorldLightTransformer.java",
