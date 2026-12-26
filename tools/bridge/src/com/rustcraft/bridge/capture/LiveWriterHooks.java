@@ -377,6 +377,108 @@ public final class LiveWriterHooks {
         return session != null;
     }
 
+    /*
+     * Optional packet-authority experiment dispatch. The live diagnostic
+     * harness intentionally does not compile PacketAuthorityExperiment:
+     * keeping this boundary reflective makes the default Java path safe when
+     * that optional class is absent, while preserving the explicit opt-in
+     * experiment in complete runtime builds.
+     */
+    private static final String PACKET_AUTHORITY_CLASS =
+            "com.rustcraft.bridge.capture.PacketAuthorityExperiment";
+    private static volatile boolean packetAuthorityLookupAttempted;
+    private static volatile Class<?> packetAuthorityClass;
+    private static volatile Method packetAuthorityTryMethod;
+    private static volatile Method packetAuthorityWriteMethod;
+    private static volatile boolean packetAuthorityMissingLogged;
+
+    private static Method packetAuthorityMethod(boolean writeMethod) {
+        Method cached = writeMethod ? packetAuthorityWriteMethod : packetAuthorityTryMethod;
+        if (cached != null) return cached;
+
+        synchronized (LiveWriterHooks.class) {
+            cached = writeMethod ? packetAuthorityWriteMethod : packetAuthorityTryMethod;
+            if (cached != null) return cached;
+
+            if (!packetAuthorityLookupAttempted) {
+                try {
+                    ClassLoader loader = LiveWriterHooks.class.getClassLoader();
+                    if (loader == null) {
+                        loader = Thread.currentThread().getContextClassLoader();
+                    }
+                    packetAuthorityClass = loader == null
+                            ? Class.forName(PACKET_AUTHORITY_CLASS)
+                            : Class.forName(PACKET_AUTHORITY_CLASS, false, loader);
+                } catch (ClassNotFoundException unavailable) {
+                    if (!packetAuthorityMissingLogged) {
+                        packetAuthorityMissingLogged = true;
+                        System.err.println("[RustCraft] PacketAuthorityExperiment is absent; "
+                                + "using the vanilla Java packet path");
+                    }
+                } finally {
+                    packetAuthorityLookupAttempted = true;
+                }
+            }
+
+            Class<?> type = packetAuthorityClass;
+            if (type == null) return null;
+            try {
+                cached = writeMethod
+                        ? type.getMethod("tryWritePacketDataDirect", Object.class, Object.class)
+                        : type.getMethod("tryAuthority", Object.class, Object.class,
+                                Object.class, Integer.TYPE);
+            } catch (NoSuchMethodException incompatible) {
+                throw new IllegalStateException("PacketAuthorityExperiment is missing "
+                        + (writeMethod ? "tryWritePacketDataDirect" : "tryAuthority"),
+                        incompatible);
+            }
+            if (writeMethod) packetAuthorityWriteMethod = cached;
+            else packetAuthorityTryMethod = cached;
+            return cached;
+        }
+    }
+
+    private static boolean invokePacketAuthority(Method method, Object... arguments) {
+        if (method == null) return false;
+        try {
+            return Boolean.TRUE.equals(method.invoke(null, arguments));
+        } catch (java.lang.reflect.InvocationTargetException invocationFailure) {
+            Throwable cause = invocationFailure.getCause();
+            if (cause instanceof RuntimeException) throw (RuntimeException) cause;
+            if (cause instanceof Error) throw (Error) cause;
+            throw new IllegalStateException("PacketAuthorityExperiment invocation failed", cause);
+        } catch (IllegalAccessException reflectionFailure) {
+            throw new IllegalStateException("PacketAuthorityExperiment method is inaccessible",
+                    reflectionFailure);
+        }
+    }
+
+    /**
+     * Constructor hook dispatch. The authority experiment is loaded only when
+     * its explicit JVM property is enabled; otherwise this is a cheap Java
+     * fallback and does not resolve the optional experiment class.
+     */
+    public static boolean tryPacketAuthority(Object token, Object packet,
+            Object chunk, int filter) {
+        if (!Boolean.getBoolean("rustcraft.packetAuthorityExperiment")) return false;
+        return invokePacketAuthority(packetAuthorityMethod(false),
+                token, packet, chunk, Integer.valueOf(filter));
+    }
+
+    /**
+     * writePacketData hook dispatch. The optional experiment is resolved only
+     * when one of its direct/single-copy modes is explicitly enabled.
+     */
+    public static boolean tryWritePacketDataDirect(Object packet, Object packetBuffer) {
+        if (!Boolean.getBoolean("rustcraft.singleCopy")
+                && !Boolean.getBoolean("rustcraft.singleCopyShadow")
+                && !Boolean.getBoolean("rustcraft.directNettyExperiment")
+                && !Boolean.getBoolean("rustcraft.directNettyShadow")) {
+            return false;
+        }
+        return invokePacketAuthority(packetAuthorityMethod(true), packet, packetBuffer);
+    }
+
     /**
      * Binds a JNI library to THIS class's loader. The offline diagnostic oracle
      * runs in a different loader than the bridge classes; JNI resolution is
