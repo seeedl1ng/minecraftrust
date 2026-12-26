@@ -131,11 +131,11 @@ def validate_live_transformer_qualification(data: dict, pins: dict) -> None:
         raise Incomplete("ARTIFACT_MISMATCH", "Unqualified chunk unload callback")
     if data.get("registry_identity_sha256") != pins["registry_identity_sha256"]:
         raise Incomplete("ARTIFACT_MISMATCH", "Registry identity changed")
-    # The live-writer transformers are appended immediately after the qualified base
-    # chain and BEFORE FML's ModAPITransformer (which FML adds later, during mod
-    # loading) — they must run last over the SRG-deobfuscated vanilla bytes.
+    # The live-writer transformers are appended after the complete qualified
+    # FML chain, including ModAPITransformer. Keep the exact order: their input
+    # must be the post-FML, SRG-deobfuscated vanilla bytes.
     base = pins["qualified_transformers"]
-    expected = base[:len(base) - 1] + LIVE_TRANSFORMER_EXPECTED + base[len(base) - 1:]
+    expected = base + LIVE_TRANSFORMER_EXPECTED
     if data.get("transformers") != expected:
         raise Incomplete("ARTIFACT_MISMATCH", "Live-writer transformer inventory changed")
     if data.get("loaded_mods") != pins["loaded_mods"]:
