@@ -216,7 +216,7 @@ public final class NativeChunkJniV2Test {
 
     private static final class Fixture implements AutoCloseable {
         final int x = nextX++;
-        final long primer = allocate(131072);
+        final long primer = allocate(65536L * 4L);
         final long biomes = allocate(256);
         final long states = allocate(8192);
         final long blockLight = allocate(2048);
@@ -236,7 +236,7 @@ public final class NativeChunkJniV2Test {
 
         void refresh(int y, boolean nonempty) {
             for (int index = 0; index < 4096; index++) {
-                MEMORY.putShort(states + index * 2L, (short) (nonempty ? y + 1 : 0));
+                MEMORY.putInt(states + index * 4L, nonempty ? y + 1 : 0);
             }
             MEMORY.setMemory(blockLight, 2048, (byte) y);
             MEMORY.setMemory(skyLight, 2048, (byte) (255 - y));

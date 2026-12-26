@@ -36,7 +36,11 @@ JAVA_SOURCES = [
     "tools/native-chunk-jni-tests/src/com/rustcraft/bridge/PacketEncodeResultV2Test.java",
     "tools/native-chunk-jni-tests/src/com/rustcraft/bridge/NativeChunkJniV2Test.java",
 ]
-JAVA_SOURCES += [path.relative_to(ROOT).as_posix() for path in sorted((ROOT / "tools/bridge/src/com/rustcraft/bridge/capture").glob("*.java"))]
+JAVA_SOURCES += [
+	path.relative_to(ROOT).as_posix()
+	for path in sorted((ROOT / "tools/bridge/src/com/rustcraft/bridge/capture").glob("*.java"))
+	if path.name != "PacketAuthorityExperiment.java"
+]
 JAVA_SOURCES += [
     "tools/native-chunk-jni-tests/src/com/rustcraft/bridge/capture/SnapshotCaptureTest.java",
     "tools/native-chunk-jni-tests/src/com/rustcraft/bridge/capture/OwnedSnapshotJniTest.java",

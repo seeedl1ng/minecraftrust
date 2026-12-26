@@ -478,16 +478,29 @@ public final class LiveTransformerVerification {
             LiveHookSupport.findMethod(cn, wrongDesc);
         });
 
-        // duplicate hook already present (transformer invoked twice) -> refusal:
-        // the first invocation instruments, the second must refuse (marker present).
+        // Duplicate hook marker -> the marker guard itself must reject an
+        // already-instrumented class.
         LiveChunkOwnershipTransformer ownershipTransformer = new LiveChunkOwnershipTransformer();
         byte[] once = ownershipTransformer.transform(
                 "net.minecraft.world.chunk.Chunk", "net.minecraft.world.chunk.Chunk", chunkBytes);
         if (once == chunkBytes || once == null) throw new AssertionError("first invocation did not instrument");
-        // Simulate a second registration: the chain feeds the ALREADY-INSTRUMENTED
-        // bytes through again; the marker must trigger the fail-closed refusal.
-        expectFailure("double invocation", () -> ownershipTransformer.transform(
-                "net.minecraft.world.chunk.Chunk", "net.minecraft.world.chunk.Chunk", once));
+        expectFailure("duplicate hook marker", () -> {
+            org.objectweb.asm.tree.ClassNode marked = LiveHookSupport.readClass(once);
+            LiveHookSupport.refuseMarkerString(marked);
+        });
+
+        // The transformer catches ProfileFailure and fails closed by returning
+        // the exact input buffer unchanged; a second invocation must not install
+        // another copy of the hooks.
+        int transformCountAfterFirst = ownershipTransformer.transformCount;
+        byte[] twice = ownershipTransformer.transform(
+                "net.minecraft.world.chunk.Chunk", "net.minecraft.world.chunk.Chunk", once);
+        if (twice != once) {
+            throw new AssertionError("second invocation did not preserve the already-instrumented bytes");
+        }
+        if (ownershipTransformer.transformCount != transformCountAfterFirst) {
+            throw new AssertionError("second invocation unexpectedly installed hooks");
+        }
 
         // partial plan coverage: hooksFor is the ONLY installation source and always
         // returns the complete qualified set per class — assert the exact counts so a

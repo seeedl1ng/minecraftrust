@@ -244,6 +244,12 @@ def compile_cached(root: Path, cache: Path, sources: list[Path], classpath: list
 
 
 LIVE_TRANSFORMER_SOURCES = [
+	"tools/bridge/src/com/rustcraft/bridge/capture/PhaseDScopePolicy.java",
+	"tools/bridge/src/com/rustcraft/bridge/capture/SessionCompatibilityContract.java",
+	"tools/bridge/src/com/rustcraft/bridge/capture/ShadowEventJournal.java",
+	"tools/bridge/src/com/rustcraft/bridge/capture/ShadowScopeGate.java",
+	"tools/bridge/src/com/rustcraft/coremod/LiveWriterOrdering.java",
+	"tools/bridge/src/com/rustcraft/qualification/SessionEvidenceFlush.java",
     "tools/bridge/src/com/rustcraft/bridge/capture/CaptureContract.java",
     "tools/bridge/src/com/rustcraft/bridge/capture/CaptureSource.java",
     "tools/bridge/src/com/rustcraft/bridge/capture/OwnedPacketSnapshot.java",
@@ -313,24 +319,6 @@ LIVE_ORACLE_SOURCES = [
     "tools/bridge/src/com/rustcraft/bridge/capture/CaptureDraft.java",
     "tools/bridge/src/com/rustcraft/bridge/capture/SealedLiveCapture.java",
     "tools/bridge/src/com/rustcraft/bridge/capture/LiveComparisonQueue.java",
-    "tools/bridge/src/com/rustcraft/bridge/PacketEncodeResultV2.java",
-    "tools/bridge/src/com/rustcraft/bridge/NativeChunkPacket.java",
-    "tools/bridge/src/com/rustcraft/bridge/NativeChunkBridge.java",
-    "tools/bridge/src/com/rustcraft/bridge/ChunkMutationTracker.java",
-    "tools/bridge/src/com/rustcraft/bridge/M4Coherency.java",
-    "tools/bridge/src/com/rustcraft/bridge/M4PacketCompare.java",
-    "tools/bridge/src/com/rustcraft/bridge/M4NativeStatePayload.java",
-    "tools/bridge/src/com/rustcraft/bridge/M4PacketParityHarness.java",
-    "tools/bridge/src/com/rustcraft/bridge/M4ValidatorBoundary.java",
-    "tools/bridge/src/com/rustcraft/bridge/M4LifecycleCases.java",
-    "tools/bridge/src/com/rustcraft/bridge/M4DeferredTest.java",
-    "tools/bridge/src/com/rustcraft/bridge/M4ExtractorParity.java",
-    "tools/bridge/src/com/rustcraft/bridge/M4PacketPerfStudy.java",
-    "tools/bridge/src/com/rustcraft/bridge/PacketEncodeResultV2.java",
-    "tools/bridge/src/com/rustcraft/bridge/WorldgenShadow.java",
-    "tools/bridge/src/com/rustcraft/bridge/OutboundFrameCtx.java",
-    "tools/bridge/src/com/rustcraft/bridge/M5ResendDriver.java",
-    "tools/bridge/src/com/rustcraft/coremod/ChunkMutationTransformer.java",
 ]
 
 
@@ -450,10 +438,14 @@ def execute(root: Path, output: Path, java_home: Path, dll: Path, manifest: Path
             # Minecraft classes only. The live-transformer and Revelation lanes
             # additionally need com.rustcraft.coremod / .qualification, which are
             # built by the live lane; including them here cannot resolve.
-            other_lane = ("/revdiag/", "/livetransformer/")
-            oracle_sources = [path for path in sorted((root / "tools/forge-capture/src").rglob("*.java"))
-                    if not any(marker in path.as_posix() for marker in other_lane)]
-            oracle_sources += sorted((root / "tools/bridge/src/com/rustcraft/bridge/capture").glob("*.java"))
+            other_lane = (
+				"/revdiag/",
+				"/livetransformer/",
+				"/offline/oracle/RevQualifyRuntime.java",
+            )
+            oracle_sources = [ path for path in sorted((root / "tools/forge-capture/src").rglob("*.java")) if not any(marker in path.as_posix() for marker in other_lane)
+            ]
+            oracle_sources += [ path for path in sorted((root / "tools/bridge/src/com/rustcraft/bridge/capture").glob("*.java")) if path.name != "PacketAuthorityExperiment.java"]
             oracle_sources += [root / "tools/bridge/src/com/rustcraft/bridge/PacketEncodeResultV2.java"]
             compile_identity = dict(qualified_inputs, transformed_classes=class_hashes(dump))
             oracle_classes, oracle_receipt = compile_cached(root, cache, oracle_sources,

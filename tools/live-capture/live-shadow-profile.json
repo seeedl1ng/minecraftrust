@@ -3,13 +3,13 @@
   "kind": "LIVE_SHADOW_WRITER_PROFILE_V1",
   "target": "minecraft-1.12.2-forge-14.23.5.2860-clean-server",
   "forge_build": "14.23.5.2860",
-  "required_hooks_manifest_sha256": "9fa1e033ef715b335b26eb3d279d2105adb5c872ad0e125e55fde4e9185cc155",
+  "required_hooks_manifest_sha256": "fff8b84549982c9ed19fe326017d8c9dd8c6423d6185c2db01ae5fbfd2e136b0",
   "identity_requirements": {
     "minecraft_server_jar_sha256": "fe1f9274e6dad9191bf6e6e8e36ee6ebc737f373603df0946aafcded0d53167e",
     "forge_jar_sha256": "cd3fbf85d7ca744507fd6a37a41b90122d43e616a4f8962332b1b658655e8a64",
     "java_runtime_version": "1.8.0_504-b01",
     "qualification_profile": "FORGE_2860_SERVER_TRANSFORMED_FML_INITIALIZED_OFFLINE_V1",
-    "runtime_pins_sha256": "16f0c66b721a4521aa3ca92738ea553276eac53a6853f3ace5a94a65dbed67eb",
+    "runtime_pins_sha256": "8750d1fcb50e01211944cc1ca11110679fca4b5803eaf1697db81b45b478a774",
     "foundation_implementation": {
       "tools/bridge/src/com/rustcraft/bridge/capture/LiveWriterGate.java": "27b8eb203da1a70951f299da68abc420a42ab11c1d466cce7be0dcc6afc205f7",
       "tools/bridge/src/com/rustcraft/bridge/capture/PrivateBuildTickets.java": "b31e287fba07ddfa1d1f5ca017345b84655a9f90e1cece28fb01c209bff1989f",
@@ -39,7 +39,7 @@
     "java_runtime_version": "1.8.0_504-b01",
     "registry_identity_sha256": "126bd48d66ba7533fd9ca5b3ce3203b53427075b44ca86d66ba401373eaf2007",
     "transformer_count": 14,
-    "runtime_pins_sha256": "66b7c5e19fa1c7a84e53bdfee5b9e3dc1e34a60f5edbbd0d3b4590fb3b90cce1",
+    "runtime_pins_sha256": "8750d1fcb50e01211944cc1ca11110679fca4b5803eaf1697db81b45b478a774",
     "minecraft_server_jar_sha256": "fe1f9274e6dad9191bf6e6e8e36ee6ebc737f373603df0946aafcded0d53167e",
     "transformed_class_count": 1610
   },
