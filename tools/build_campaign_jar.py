@@ -481,6 +481,32 @@ def main():
     size = out_jar.stat().st_size
     print(f"[OK] Successfully built {out_jar} ({size:,} bytes)")
 
+    # M1 safety gate: a bounded packet-authority build must reject unpinned,
+    # tampered or internally inconsistent closure receipts before any smoke run.
+    authority_test_src = ROOT / "tools" / "authority-review" / "AuthoritySafetyControlsTest.java"
+    test_build = BUILD_DIR / "test-classes"
+    test_build.mkdir(exist_ok=True)
+    authority_cp = str(out_jar) + ";" + str(forge) + ";" + str(SRG_JAR) + ";" + str(asm) + ";" + str(lw)
+    res = subprocess.run(
+        [str(JAVAC), "-encoding", "UTF-8", "-source", "8", "-target", "8",
+         "-nowarn", "-cp", authority_cp, "-d", str(test_build),
+         str(authority_test_src)],
+        capture_output=True, text=True)
+    if res.returncode != 0:
+        print("[BUILD-FAILED] authority receipt safety test compile", file=sys.stderr)
+        print("AUTHORITY SAFETY TEST COMPILE ERROR:\\n" + res.stderr, file=sys.stderr)
+        return res.returncode
+    res = subprocess.run(
+        [str(JDK8 / "bin" / "java.exe"), "-cp",
+         str(test_build) + ";" + authority_cp,
+         "com.rustcraft.authority.AuthoritySafetyControlsTest"],
+        capture_output=True, text=True)
+    sys.stdout.write(res.stdout)
+    if res.returncode != 0:
+        print("[BUILD-FAILED] authority receipt safety tests", file=sys.stderr)
+        print("AUTHORITY SAFETY TEST ERROR:\\n" + res.stderr, file=sys.stderr)
+        return res.returncode if res.returncode > 0 else 1
+
     # §6 regression gate: the compare-hash cell key must be injective (the
     # retired packed-long key collided across legal Minecraft coords, so
     # hashes built on it were not evidence). Runs on every build.
