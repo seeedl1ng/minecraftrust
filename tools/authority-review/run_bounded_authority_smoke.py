@@ -93,9 +93,6 @@ def main() -> int:
     dll = ROOT / "target" / "release" / "rustcraft_ffi.dll"
     closure_receipt = ROOT / "target" / "authority-review" / "closure-input-receipt.json"
 
-    if not closure_receipt.exists():
-        print(f"[ERROR] Verified closure input receipt not found at {closure_receipt}!", file=sys.stderr)
-        return 1
     if not dll.exists():
         print(f"[ERROR] Rust DLL not found at {dll}!", file=sys.stderr)
         return 1
@@ -131,6 +128,9 @@ def main() -> int:
         print("[ERROR] Independent closure receipt verification failed.", file=sys.stderr)
         print(verification.stdout, file=sys.stderr)
         print(verification.stderr, file=sys.stderr)
+        return 1
+    if not closure_receipt.is_file():
+        print("[ERROR] Independent verifier did not emit the closure input receipt: " + str(closure_receipt), file=sys.stderr)
         return 1
     closure_receipt_sha256 = hashlib.sha256(closure_receipt.read_bytes()).hexdigest()
     closure_receipt_data = json.loads(closure_receipt.read_text(encoding="utf-8"))
