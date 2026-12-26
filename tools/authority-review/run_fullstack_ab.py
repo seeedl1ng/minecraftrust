@@ -803,7 +803,12 @@ def main():
     if args.m1_packets:
         # Regenerate and independently verify the receipt in this checkout, then pin
         # the exact bytes handed to the JVM. Never trust a stale hard-coded path/hash.
-        verify_cmd = [sys.executable, str(ROOT / "tools" / "authority-review" / "verify_closure_receipt.py")]
+        m1_campaign_jar = ROOT / "target" / "rustcraft-campaign-C.jar"
+        if not m1_campaign_jar.is_file():
+            print("[ERROR] M1 authority campaign JAR is missing: " + str(m1_campaign_jar), file=sys.stderr)
+            return 1
+        verify_cmd = [sys.executable, str(ROOT / "tools" / "authority-review" / "verify_closure_receipt.py"),
+                      "--campaign-jar", str(m1_campaign_jar)]
         verification = subprocess.run(verify_cmd, cwd=ROOT, capture_output=True, text=True)
         if verification.returncode != 0:
             print("[ERROR] Independent closure receipt verification failed.", file=sys.stderr)
@@ -815,10 +820,6 @@ def main():
             print("[ERROR] Verified closure receipt was not emitted: " + str(closure_receipt), file=sys.stderr)
             return 1
         closure_receipt_sha256 = hashlib.sha256(closure_receipt.read_bytes()).hexdigest()
-        m1_campaign_jar = ROOT / "target" / "rustcraft-campaign-C.jar"
-        if not m1_campaign_jar.is_file():
-            print("[ERROR] M1 authority campaign JAR is missing: " + str(m1_campaign_jar), file=sys.stderr)
-            return 1
         closure_receipt_data = json.loads(closure_receipt.read_text(encoding="utf-8"))
         launched_campaign_sha256 = hashlib.sha256(m1_campaign_jar.read_bytes()).hexdigest()
         if closure_receipt_data.get("campaign_jar_sha256") != launched_campaign_sha256:

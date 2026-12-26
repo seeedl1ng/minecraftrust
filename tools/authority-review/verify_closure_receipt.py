@@ -11,6 +11,7 @@ Emits target/authority-review/closure-input-receipt.json.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import subprocess
@@ -39,13 +40,14 @@ def get_git_commit() -> str:
     return res.stdout.strip()
 
 
-def verify_closure():
+def verify_closure(campaign_jar_path: Path = CAMPAIGN_JAR_PATH):
+    campaign_jar_path = campaign_jar_path.resolve()
     if not CAMPAIGN_RECEIPT_PATH.is_file():
         raise FileNotFoundError(f"Campaign receipt not found at {CAMPAIGN_RECEIPT_PATH}")
     if not CANONICAL_PROFILE_PATH.is_file():
         raise FileNotFoundError(f"Canonical profile not found at {CANONICAL_PROFILE_PATH}")
-    if not CAMPAIGN_JAR_PATH.is_file():
-        raise FileNotFoundError(f"Campaign jar not found at {CAMPAIGN_JAR_PATH}")
+    if not campaign_jar_path.is_file():
+        raise FileNotFoundError(f"Campaign jar not found at {campaign_jar_path}")
 
     campaign_data = json.loads(CAMPAIGN_RECEIPT_PATH.read_text(encoding="utf-8"))
 
@@ -220,7 +222,7 @@ def verify_closure():
     # Hashes
     campaign_receipt_sha = sha256_file(CAMPAIGN_RECEIPT_PATH)
     canonical_profile_sha = sha256_file(CANONICAL_PROFILE_PATH)
-    campaign_jar_sha = sha256_file(CAMPAIGN_JAR_PATH)
+    campaign_jar_sha = sha256_file(campaign_jar_path)
     commit_sha = get_git_commit()
 
     # Verify hashes match campaign receipt assertions
@@ -266,4 +268,12 @@ def verify_closure():
 
 
 if __name__ == "__main__":
-    sys.exit(verify_closure())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--campaign-jar", type=Path, default=CAMPAIGN_JAR_PATH,
+                        help="Exact campaign JAR used by the bounded authority runtime")
+    args = parser.parse_args()
+    try:
+        sys.exit(verify_closure(args.campaign_jar))
+    except (OSError, ValueError, AssertionError, subprocess.CalledProcessError) as error:
+        print("[FAIL] Closure verification: " + str(error), file=sys.stderr)
+        sys.exit(1)

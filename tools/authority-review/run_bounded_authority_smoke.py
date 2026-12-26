@@ -124,7 +124,8 @@ def main() -> int:
         return 1
 
     # Rebuild the receipt from its source evidence before trusting it at runtime.
-    verify_cmd = [sys.executable, str(ROOT / "tools" / "authority-review" / "verify_closure_receipt.py")]
+    verify_cmd = [sys.executable, str(ROOT / "tools" / "authority-review" / "verify_closure_receipt.py"),
+                  "--campaign-jar", str(campaign_jar)]
     verification = subprocess.run(verify_cmd, cwd=ROOT, capture_output=True, text=True)
     if verification.returncode != 0:
         print("[ERROR] Independent closure receipt verification failed.", file=sys.stderr)
