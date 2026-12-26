@@ -1,6 +1,7 @@
 package com.rustcraft.offline.oracle;
 
 import com.google.gson.GsonBuilder;
+import com.rustcraft.coremod.LiveWriterOrdering;
 import com.rustcraft.offline.agent.ObservationAgent;
 import java.lang.reflect.*;
 import java.nio.charset.StandardCharsets;
@@ -72,6 +73,10 @@ public final class QualifyRuntime {
                 "com.rustcraft.coremod.SPacketChunkDataTransformer"}) {
             Launch.classLoader.registerTransformer(name);
         }
+        // The launch target (QualifyRuntime) is already loaded by the time main()
+        // runs. Bootstrap is the first explicit Minecraft class load after the
+        // live writers are registered, so it is the deterministic arm boundary.
+        LiveWriterOrdering.armOn("net.minecraft.init.Bootstrap");
     }
 
     private static List<String> transformers() {
