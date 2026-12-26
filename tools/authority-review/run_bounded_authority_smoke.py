@@ -123,6 +123,16 @@ def main() -> int:
         print(f"[ERROR] Campaign jar not found at {campaign_jar}! Run tools/build_campaign_jar.py first.", file=sys.stderr)
         return 1
 
+    # Rebuild the receipt from its source evidence before trusting it at runtime.
+    verify_cmd = [sys.executable, str(ROOT / "tools" / "authority-review" / "verify_closure_receipt.py")]
+    verification = subprocess.run(verify_cmd, cwd=ROOT, capture_output=True, text=True)
+    if verification.returncode != 0:
+        print("[ERROR] Independent closure receipt verification failed.", file=sys.stderr)
+        print(verification.stdout, file=sys.stderr)
+        print(verification.stderr, file=sys.stderr)
+        return 1
+    closure_receipt_sha256 = hashlib.sha256(closure_receipt.read_bytes()).hexdigest()
+
     print(f"=== Starting Gate {target} Bounded Rust-Authority Smoke ===")
     print(f"Target: {'Clean Forge 2860' if target == 'A' else 'FTB Revelation 2846'}")
     print(f"Authority Cap: {cap}")
@@ -177,6 +187,7 @@ def main() -> int:
         "-Drustcraft.packetAuthorityExperiment=" + ("false" if args.disable_authority else "true"),
         f"-Drustcraft.packetAuthorityCap={cap}",
         "-Drustcraft.packetAuthorityReceipt=" + str(closure_receipt),
+        "-Drustcraft.packetAuthorityReceiptSha256=" + closure_receipt_sha256,
         "-Drustcraft.packetAuthorityReceiptOut=" + str(exp_receipt_out),
         "-Drustcraft.chunkStateAuthorityExperiment=true",
         "-Drustcraft.chunkStateAuthorityCap=1000",

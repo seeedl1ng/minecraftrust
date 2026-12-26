@@ -801,12 +801,26 @@ def main():
         JVM_PROPS_EXTRA.append("rustcraft.randomFailAfterDispatch="
                                + str(args.m3_random_fail_after))
     if args.m1_packets:
+        # Regenerate and independently verify the receipt in this checkout, then pin
+        # the exact bytes handed to the JVM. Never trust a stale hard-coded path/hash.
+        verify_cmd = [sys.executable, str(ROOT / "tools" / "authority-review" / "verify_closure_receipt.py")]
+        verification = subprocess.run(verify_cmd, cwd=ROOT, capture_output=True, text=True)
+        if verification.returncode != 0:
+            print("[ERROR] Independent closure receipt verification failed.", file=sys.stderr)
+            print(verification.stdout, file=sys.stderr)
+            print(verification.stderr, file=sys.stderr)
+            return 1
+        closure_receipt = ROOT / "target" / "authority-review" / "closure-input-receipt.json"
+        if not closure_receipt.is_file():
+            print("[ERROR] Verified closure receipt was not emitted: " + str(closure_receipt), file=sys.stderr)
+            return 1
+        closure_receipt_sha256 = hashlib.sha256(closure_receipt.read_bytes()).hexdigest()
         JVM_PROPS_EXTRA += [
             "rustcraft.packetAuthorityExperiment=true",
             "rustcraft.packetAuthorityCap=2000",
             "rustcraft.directNettyExperiment=true",
-            "rustcraft.packetAuthorityReceipt="
-            "C:/rustcraft/target/authority-review/closure-input-receipt.json",
+            "rustcraft.packetAuthorityReceipt=" + str(closure_receipt),
+            "rustcraft.packetAuthorityReceiptSha256=" + closure_receipt_sha256,
         ]
     PROFILE_JFR = args.profile_jfr
     OBSERVER_PROPS = list(args.observer_prop or []) +         list(args.jvm_prop or []) + JVM_PROPS_EXTRA

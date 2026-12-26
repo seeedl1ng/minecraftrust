@@ -137,6 +137,9 @@ The bounded authority experiment requires explicit operator opt-in via JVM syste
 
 - `-Drustcraft.packetAuthorityExperiment=true` (Default: `false` — fail-closed)
 - `-Drustcraft.packetAuthorityCap=64` (Default: `64`, range: `1` to `100`)
+- `-Drustcraft.packetAuthorityReceiptSha256=<64 lowercase hex>` (required; SHA-256 of the exact verified input-receipt bytes passed by the launcher).
+
+The launcher must first run `tools/authority-review/verify_closure_receipt.py`. The JVM then checks the pinned file digest, strict JSON schema and field types, required closure thresholds, unique session identities, and reconciliation of every per-session outcome total with the aggregate metrics. Missing pins, malformed JSON, duplicate keys, stale/tampered bytes, or inconsistent metrics fail closed to Java. The digest pin binds the exact receipt bytes for the process; it is not a digital signature and does not replace the independent source-evidence verifier.
 
 When `-Drustcraft.packetAuthorityExperiment` is absent or `false`, the subsystem behaves identically to existing production code: zero Rust bytes reach the socket.
 

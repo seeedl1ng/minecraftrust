@@ -52,6 +52,7 @@ public final class PacketAuthorityExperiment {
     public static final String PROPERTY_CAP = "rustcraft.packetAuthorityCap";
     public static final String PROPERTY_RECEIPT = "rustcraft.packetAuthorityReceipt";
     public static final String PROPERTY_RECEIPT_ALT = "rustcraft.authorityInputReceipt";
+    public static final String PROPERTY_RECEIPT_SHA256 = "rustcraft.packetAuthorityReceiptSha256";
     public static final String PROPERTY_RECEIPT_OUT = "rustcraft.packetAuthorityReceiptOut";
     public static final String PROPERTY_RECEIPT_OUT_ALT = "rustcraft.authorityReceiptOut";
     public static final String PROPERTY_DIRECT_NETTY = "rustcraft.directNettyExperiment";
@@ -361,8 +362,9 @@ public final class PacketAuthorityExperiment {
     }
 
     /**
-     * Verify the closure input receipt binding the closure campaign hash,
-     * canonical profile hash, campaign jar hash, commit SHA, and closure verdict.
+     * Verify the independently generated closure input receipt before Rust
+     * can author a packet. The launcher must run verify_closure_receipt.py
+     * and pass the exact file SHA-256 as PROPERTY_RECEIPT_SHA256.
      */
     public static boolean verifyClosureReceipt() {
         if (RECEIPT_CHECK_ATTEMPTED.get()) {
@@ -383,32 +385,16 @@ public final class PacketAuthorityExperiment {
                     receiptFile = new File("C:/rustcraft/target/authority-review/closure-input-receipt.json");
                 }
             }
-            if (!receiptFile.exists()) {
-                receiptFailureReason = "closure-input-receipt.json not found at " + receiptFile.getAbsolutePath();
-                System.err.println("[RustCraft-Authority] " + receiptFailureReason);
-                return false;
-            }
-            String content = new String(Files.readAllBytes(receiptFile.toPath()), StandardCharsets.UTF_8);
-            if (!content.contains("\"closure_verdict\": \"CLOSED\"")
-                    && !content.contains("\"closure_verdict\":\"CLOSED\"")) {
-                receiptFailureReason = "closure_verdict is not CLOSED";
-                System.err.println("[RustCraft-Authority] " + receiptFailureReason);
-                return false;
-            }
-            if (!content.contains("\"closure_state\": \"LIVE_SHADOW_CLOSED\"")
-                    && !content.contains("\"closure_state\":\"LIVE_SHADOW_CLOSED\"")) {
-                receiptFailureReason = "closure_state is not LIVE_SHADOW_CLOSED";
-                System.err.println("[RustCraft-Authority] " + receiptFailureReason);
-                return false;
-            }
-            if (!content.contains("\"production_authority\": false")
-                    && !content.contains("\"production_authority\":false")) {
-                receiptFailureReason = "production_authority is not false";
-                System.err.println("[RustCraft-Authority] " + receiptFailureReason);
+            String expectedSha256 = System.getProperty(PROPERTY_RECEIPT_SHA256);
+            String failure = AuthorityReceiptVerifier.verify(receiptFile.toPath(), expectedSha256);
+            if (failure != null) {
+                receiptFailureReason = failure;
+                System.err.println("[RustCraft-Authority] Closure input receipt rejected: " + failure);
                 return false;
             }
             RECEIPT_VERIFIED.set(true);
-            System.out.println("[RustCraft-Authority] Closure input receipt verified successfully: " + receiptFile.getAbsolutePath());
+            System.out.println("[RustCraft-Authority] Closure input receipt verified: "
+                    + receiptFile.getAbsolutePath());
             return true;
         } catch (Throwable t) {
             receiptFailureReason = "Receipt verification exception: " + t;

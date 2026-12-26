@@ -5,6 +5,8 @@ import com.rustcraft.bridge.capture.PacketAuthorityExperiment;
 import java.io.File;
 import java.io.FileWriter;
 import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 
 public class AuthoritySafetyControlsTest {
 
@@ -62,49 +64,110 @@ public class AuthoritySafetyControlsTest {
         assertEquals(0, PacketAuthorityExperiment.RUST_SELECTED.get(), "Rust selected must be 0");
     }
 
+    private static String repeat(char value, int count) {
+        StringBuilder out = new StringBuilder(count);
+        for (int i = 0; i < count; i++) out.append(value);
+        return out.toString();
+    }
+
+    private static String validClosureReceipt() {
+        return "{\n"
+                + "  \"schema\": \"RUSTCRAFT_AUTHORITY_REVIEW_INPUT_RECEIPT_V1\",\n"
+                + "  \"timestamp_utc\": \"2026-12-26T00:00:00Z\",\n"
+                + "  \"commit_sha\": \"" + repeat('a', 40) + "\",\n"
+                + "  \"closure_campaign_receipt_sha256\": \"" + repeat('b', 64) + "\",\n"
+                + "  \"canonical_profile_sha256\": \"" + repeat('c', 64) + "\",\n"
+                + "  \"campaign_jar_sha256\": \"" + repeat('d', 64) + "\",\n"
+                + "  \"closure_verdict\": \"CLOSED\",\n"
+                + "  \"closure_state\": \"LIVE_SHADOW_CLOSED\",\n"
+                + "  \"production_authority\": false,\n"
+                + "  \"metrics\": {\n"
+                + "    \"denominator\": 2000, \"compare_pass\": 2000, \"compare_mismatch\": 0,\n"
+                + "    \"observed\": 2000, \"dropped\": 0, \"drop_rate\": 0.0,\n"
+                + "    \"excluded\": 0, \"exclusion_rate\": 0.0,\n"
+                + "    \"io_origin_comparisons\": 200, \"distinct_incarnations\": 300,\n"
+                + "    \"reload_cycles\": 20, \"disqualified\": 0, \"infra_failures\": 0,\n"
+                + "    \"rcnsnap02_comparisons\": 2000\n"
+                + "  },\n"
+                + "  \"sessions\": [\n"
+                + "    {\"session\":1,\"process_id\":\"process-a\",\"session_id\":\"session-a\","
+                + "\"pass\":1000,\"mismatch\":0,\"dropped\":0,\"excluded\":0,\"observed\":1000,"
+                + "\"io_origin\":100,\"identities\":150,\"reload_cycles\":10,\"rcnsnap02\":1000},\n"
+                + "    {\"session\":2,\"process_id\":\"process-b\",\"session_id\":\"session-b\","
+                + "\"pass\":1000,\"mismatch\":0,\"dropped\":0,\"excluded\":0,\"observed\":1000,"
+                + "\"io_origin\":100,\"identities\":150,\"reload_cycles\":10,\"rcnsnap02\":1000}\n"
+                + "  ],\n"
+                + "  \"gate_status\": \"READY_FOR_BOUNDED_AUTHORITY_EXPERIMENT\"\n"
+                + "}\n";
+    }
+
+    private static String fileSha256(File file) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file.toPath()));
+        StringBuilder out = new StringBuilder(64);
+        for (byte value : digest) out.append(String.format("%02x", value & 0xff));
+        return out.toString();
+    }
+
+    private static void writeReceipt(File file, String content) throws Exception {
+        Files.write(file.toPath(), content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void pinReceipt(File file) throws Exception {
+        System.setProperty(PacketAuthorityExperiment.PROPERTY_RECEIPT_SHA256, fileSha256(file));
+    }
+
     private static void testReceiptVerification() throws Exception {
-        System.out.println("--> Test 2: Closure Receipt Requirement");
-        PacketAuthorityExperiment.resetForTesting(true, 64);
-
-        // Case A: Missing receipt
+        System.out.println("--> Test 2: Strict Closure Receipt Binding");
         File tempReceipt = File.createTempFile("closure-test-", ".json");
-        tempReceipt.delete();
-        System.setProperty(PacketAuthorityExperiment.PROPERTY_RECEIPT, tempReceipt.getAbsolutePath());
-        assertFalse(PacketAuthorityExperiment.verifyClosureReceipt(), "Missing receipt must fail verification");
+        try {
+            System.setProperty(PacketAuthorityExperiment.PROPERTY_RECEIPT, tempReceipt.getAbsolutePath());
 
-        // Case B: Tampered receipt (closure_verdict is NOT CLOSED)
-        PacketAuthorityExperiment.resetForTesting(true, 64);
-        try (FileWriter fw = new FileWriter(tempReceipt)) {
-            fw.write("{\n" +
-                    "  \"closure_verdict\": \"FAILED\",\n" +
-                    "  \"closure_state\": \"LIVE_SHADOW_CLOSED\",\n" +
-                    "  \"production_authority\": false\n" +
-                    "}");
-        }
-        assertFalse(PacketAuthorityExperiment.verifyClosureReceipt(), "Non-CLOSED verdict must fail verification");
+            // Missing input receipt is always a hard rejection.
+            tempReceipt.delete();
+            PacketAuthorityExperiment.resetForTesting(true, 64);
+            System.setProperty(PacketAuthorityExperiment.PROPERTY_RECEIPT_SHA256, repeat('0', 64));
+            assertFalse(PacketAuthorityExperiment.verifyClosureReceipt(), "Missing receipt must fail verification");
 
-        // Case C: Tampered receipt (production_authority is TRUE)
-        PacketAuthorityExperiment.resetForTesting(true, 64);
-        try (FileWriter fw = new FileWriter(tempReceipt)) {
-            fw.write("{\n" +
-                    "  \"closure_verdict\": \"CLOSED\",\n" +
-                    "  \"closure_state\": \"LIVE_SHADOW_CLOSED\",\n" +
-                    "  \"production_authority\": true\n" +
-                    "}");
-        }
-        assertFalse(PacketAuthorityExperiment.verifyClosureReceipt(), "production_authority=true must fail verification");
+            // A present file without an independently supplied SHA-256 pin is rejected.
+            writeReceipt(tempReceipt, validClosureReceipt());
+            PacketAuthorityExperiment.resetForTesting(true, 64);
+            System.clearProperty(PacketAuthorityExperiment.PROPERTY_RECEIPT_SHA256);
+            assertFalse(PacketAuthorityExperiment.verifyClosureReceipt(), "Missing receipt pin must fail verification");
 
-        // Case D: Valid receipt
-        PacketAuthorityExperiment.resetForTesting(true, 64);
-        try (FileWriter fw = new FileWriter(tempReceipt)) {
-            fw.write("{\n" +
-                    "  \"closure_verdict\": \"CLOSED\",\n" +
-                    "  \"closure_state\": \"LIVE_SHADOW_CLOSED\",\n" +
-                    "  \"production_authority\": false\n" +
-                    "}");
+            // Wrong pin and post-pin tampering are separately rejected.
+            PacketAuthorityExperiment.resetForTesting(true, 64);
+            System.setProperty(PacketAuthorityExperiment.PROPERTY_RECEIPT_SHA256, repeat('0', 64));
+            assertFalse(PacketAuthorityExperiment.verifyClosureReceipt(), "Incorrect receipt pin must fail verification");
+
+            PacketAuthorityExperiment.resetForTesting(true, 64);
+            pinReceipt(tempReceipt);
+            writeReceipt(tempReceipt, validClosureReceipt().replace("READY_FOR_BOUNDED", "NOT_READY_FOR_BOUNDED"));
+            assertFalse(PacketAuthorityExperiment.verifyClosureReceipt(), "Receipt modified after pinning must fail verification");
+
+            // A re-pinned but internally inconsistent receipt must still fail semantic validation.
+            String invalidMetrics = validClosureReceipt().replace("\"denominator\": 2000", "\"denominator\": 1999");
+            writeReceipt(tempReceipt, invalidMetrics);
+            PacketAuthorityExperiment.resetForTesting(true, 64);
+            pinReceipt(tempReceipt);
+            assertFalse(PacketAuthorityExperiment.verifyClosureReceipt(), "Inconsistent aggregate metrics must fail verification");
+
+            // Duplicate JSON keys are rejected rather than being resolved last-wins.
+            String duplicateKey = validClosureReceipt().replace("\"closure_verdict\": \"CLOSED\",",
+                    "\"closure_verdict\": \"CLOSED\",\n  \"closure_verdict\": \"CLOSED\",");
+            writeReceipt(tempReceipt, duplicateKey);
+            PacketAuthorityExperiment.resetForTesting(true, 64);
+            pinReceipt(tempReceipt);
+            assertFalse(PacketAuthorityExperiment.verifyClosureReceipt(), "Duplicate JSON keys must fail verification");
+
+            writeReceipt(tempReceipt, validClosureReceipt());
+            PacketAuthorityExperiment.resetForTesting(true, 64);
+            pinReceipt(tempReceipt);
+            assertTrue(PacketAuthorityExperiment.verifyClosureReceipt(), "Valid pinned closure receipt must pass");
+        } finally {
+            System.clearProperty(PacketAuthorityExperiment.PROPERTY_RECEIPT);
+            System.clearProperty(PacketAuthorityExperiment.PROPERTY_RECEIPT_SHA256);
+            tempReceipt.delete();
         }
-        assertTrue(PacketAuthorityExperiment.verifyClosureReceipt(), "Valid receipt must pass verification");
-        tempReceipt.delete();
     }
 
     private static void testCapEnforcement() {
