@@ -122,7 +122,6 @@ final class AuthorityReceiptVerifier {
             long sumRcsnap02 = 0L;
             for (int i = 0; i < sessions.size(); i++) {
                 Map<String, Object> session = object(sessions.get(i), "sessions[" + i + "]");
-                nonNegative(session, "session");
                 String sessionId = nonEmptyString(session, "session_id");
                 String processId = nonEmptyString(session, "process_id");
                 if (!sessionIds.add(sessionId) || !processIds.add(processId)) {
@@ -135,7 +134,7 @@ final class AuthorityReceiptVerifier {
                 long sessionObserved = nonNegative(session, "observed");
                 long sessionIoOrigin = nonNegative(session, "io_origin");
                 nonNegative(session, "identities");
-                long sessionReloads = nonNegative(session, "reload_cycles");
+                nonNegative(session, "reload_cycles");
                 long sessionRcsnap02 = nonNegative(session, "rcnsnap02");
                 if (mismatch != 0L || Math.addExact(
                         Math.addExact(pass, mismatch),
