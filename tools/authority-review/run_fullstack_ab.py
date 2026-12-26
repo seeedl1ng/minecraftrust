@@ -815,6 +815,17 @@ def main():
             print("[ERROR] Verified closure receipt was not emitted: " + str(closure_receipt), file=sys.stderr)
             return 1
         closure_receipt_sha256 = hashlib.sha256(closure_receipt.read_bytes()).hexdigest()
+        m1_campaign_jar = ROOT / "target" / "rustcraft-campaign-C.jar"
+        if not m1_campaign_jar.is_file():
+            print("[ERROR] M1 authority campaign JAR is missing: " + str(m1_campaign_jar), file=sys.stderr)
+            return 1
+        closure_receipt_data = json.loads(closure_receipt.read_text(encoding="utf-8"))
+        launched_campaign_sha256 = hashlib.sha256(m1_campaign_jar.read_bytes()).hexdigest()
+        if closure_receipt_data.get("campaign_jar_sha256") != launched_campaign_sha256:
+            print("[ERROR] Closure receipt campaign_jar_sha256 does not match the M1 runtime JAR.", file=sys.stderr)
+            print("[ERROR] Receipt: " + str(closure_receipt_data.get("campaign_jar_sha256")), file=sys.stderr)
+            print("[ERROR] Runtime: " + launched_campaign_sha256 + " (" + str(m1_campaign_jar) + ")", file=sys.stderr)
+            return 1
         JVM_PROPS_EXTRA += [
             "rustcraft.packetAuthorityExperiment=true",
             "rustcraft.packetAuthorityCap=2000",

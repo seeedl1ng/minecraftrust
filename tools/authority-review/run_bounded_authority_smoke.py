@@ -132,6 +132,13 @@ def main() -> int:
         print(verification.stderr, file=sys.stderr)
         return 1
     closure_receipt_sha256 = hashlib.sha256(closure_receipt.read_bytes()).hexdigest()
+    closure_receipt_data = json.loads(closure_receipt.read_text(encoding="utf-8"))
+    launched_campaign_sha256 = hashlib.sha256(campaign_jar.read_bytes()).hexdigest()
+    if closure_receipt_data.get("campaign_jar_sha256") != launched_campaign_sha256:
+        print("[ERROR] Closure receipt campaign_jar_sha256 does not match the selected runtime JAR.", file=sys.stderr)
+        print(f"[ERROR] Receipt: {closure_receipt_data.get('campaign_jar_sha256')}", file=sys.stderr)
+        print(f"[ERROR] Runtime: {launched_campaign_sha256} ({campaign_jar})", file=sys.stderr)
+        return 1
 
     print(f"=== Starting Gate {target} Bounded Rust-Authority Smoke ===")
     print(f"Target: {'Clean Forge 2860' if target == 'A' else 'FTB Revelation 2846'}")
