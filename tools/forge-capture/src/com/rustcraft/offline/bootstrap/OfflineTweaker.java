@@ -1,4 +1,5 @@
 package com.rustcraft.offline.bootstrap;
+import com.rustcraft.coremod.LiveWriterOrdering;
 import java.io.File;
 import java.util.List;
 import net.minecraft.launchwrapper.IClassTransformer;
@@ -42,6 +43,10 @@ public final class OfflineTweaker implements ITweaker {
     cl.addTransformerExclusion("com.rustcraft.bridge.");
     cl.addTransformerExclusion("com.rustcraft.coremod.");
     cl.addTransformerExclusion("com.rustcraft.livetransformer.");
+    // QualifyRuntime registers the live writers from main(), after its own
+    // launch-target class has already loaded. Bootstrap is its first explicit
+    // Minecraft class load after registration, so arm the writers there.
+    LiveWriterOrdering.armOn("net.minecraft.init.Bootstrap");
   }
   public String getLaunchTarget() { return "com.rustcraft.offline.oracle.QualifyRuntime"; }
   public String[] getLaunchArguments() { return delegate.getLaunchArguments(); }
