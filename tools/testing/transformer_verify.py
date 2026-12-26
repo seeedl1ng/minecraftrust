@@ -210,13 +210,18 @@ def expected_groups(hook: dict) -> list:
                    ("invokestatic", FACADE + ".packetCaptureObserve"), ("astore", "")]
         authority = [("aload", ""), ("aload", ""), ("aload", ""), ("iload_2", ""),
                      ("invokestatic", FACADE + ".tryPacketAuthority"),
-                     ("ifeq", ""), ("return", "")]
+                     ("ifeq", "")]
         commit = [("aload", ""), ("aload", ""), ("aload", ""), ("iload_2", ""),
                   ("invokestatic", FACADE + ".packetCaptureCommit")]
+        # The successful authority branch is an injected early return. The
+        # transformer adds packetCaptureCommit before every RETURN, including
+        # this injected one, so qualify that fast-path exit separately from the
+        # single original constructor return counted below.
+        authority_exit = commit + [("return", "")]
         abort = [("astore", ""), ("aload", ""), ("aload", ""),
                  ("invokestatic", FACADE + ".packetCaptureAbort"), ("aload", ""), ("athrow", "")]
         return {"groups": [(pre_init, "once"), (observe, "begin"), (authority, "once"),
-                           (commit, "end"), (abort, "handler")],
+                           (authority_exit, "once"), (commit, "end"), (abort, "handler")],
                 "returns_bracketed": 1, "catchalls_added": 1,
                 "absent": [("invokestatic", "NativeChunkPacket.populatePacket")]}
     raise RuntimeError("no injection shape for " + hook["id"])
