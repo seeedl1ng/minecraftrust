@@ -58,8 +58,9 @@ jobs:
           if (-not (Test-Path (Join-Path $javaHome 'bin\java.exe'))) { throw "JDK java.exe not found: $javaHome" }
           if (-not (Test-Path (Join-Path $javaHome 'bin\javac.exe'))) { throw "JDK javac.exe not found: $javaHome" }
           if (-not (Test-Path $manifest -PathType Leaf)) { throw "Forge runtime manifest not found: $manifest" }
-          if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw 'Python 3.10+ is not on PATH as python' }
-          if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { throw 'Cargo is not on PATH' }
+          if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw 'Python 3.11+ is not on PATH as python' }
+                  if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { throw 'Cargo is not on PATH' }
+          if (-not (Get-Command link.exe -ErrorAction SilentlyContinue)) { throw 'MSVC link.exe is not on PATH; configure the runner with the Visual Studio x64 build environment' }
           $env:JAVA8_HOME = $javaHome
           $env:JAVA_HOME = $javaHome
           & (Join-Path $javaHome 'bin\java.exe') -version
