@@ -12,9 +12,18 @@ on:
           - live-transformer
           - live-profile
         default: live-capture
+      java_home:
+        description: Absolute path to the qualified JDK 8u504 on the self-hosted runner
+        required: true
+        type: string
+        default: 'E:\Program\Java\jdk8u504-b01'
+      forge_runtime_manifest:
+        description: Absolute path to the local .rustcraft-local/forge-runtime.json manifest
+        required: true
+        type: string
 
-# Trusted local runner only: it holds hash-pinned external Forge artifacts.
-# Do not trigger this workflow from pull_request or pull_request_target.
+# The runner contains local, hash-pinned Forge artifacts. Never run this job
+# from pull_request or pull_request_target events.
 permissions:
   contents: read
 
@@ -27,6 +36,10 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, Windows, X64, rustcraft-live-capture]
     timeout-minutes: 45
+    env:
+      RUSTCRAFT_JAVA8_HOME: ${{ inputs.java_home }}
+      RUSTCRAFT_FORGE_RUNTIME_MANIFEST: ${{ inputs.forge_runtime_manifest }}
+      RUSTCRAFT_LANE: ${{ inputs.lane }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -38,26 +51,34 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $javaHome = 'E:\Program\Java\jdk8u504-b01'
-          $manifest = 'D:\RustCraft-Local\forge-runtime.json'
-          if (-not (Test-Path (Join-Path $javaHome 'bin\java.exe'))) { throw "JDK 8u504 not found: $javaHome" }
-          if (-not (Test-Path (Join-Path $javaHome 'bin\javac.exe'))) { throw "JDK 8u504 javac not found: $javaHome" }
-          if (-not (Test-Path $manifest)) { throw "Local Forge runtime manifest not found: $manifest" }
+          $javaHome = $env:RUSTCRAFT_JAVA8_HOME
+          $manifest = $env:RUSTCRAFT_FORGE_RUNTIME_MANIFEST
+          if ([string]::IsNullOrWhiteSpace($javaHome)) { throw 'java_home input is required' }
+          if ([string]::IsNullOrWhiteSpace($manifest)) { throw 'forge_runtime_manifest input is required' }
+          if (-not (Test-Path (Join-Path $javaHome 'bin\java.exe'))) { throw "JDK java.exe not found: $javaHome" }
+          if (-not (Test-Path (Join-Path $javaHome 'bin\javac.exe'))) { throw "JDK javac.exe not found: $javaHome" }
+          if (-not (Test-Path $manifest -PathType Leaf)) { throw "Forge runtime manifest not found: $manifest" }
+          if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw 'Python 3.10+ is not on PATH as python' }
+          if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { throw 'Cargo is not on PATH' }
+          $env:JAVA8_HOME = $javaHome
+          $env:JAVA_HOME = $javaHome
           & (Join-Path $javaHome 'bin\java.exe') -version
           & (Join-Path $javaHome 'bin\javac.exe') -version
+          python --version
+          cargo --version
 
       - name: Run selected RustCraft lane
         shell: pwsh
         env:
-          RUST_BACKTRACE: 1
+          RUST_BACKTRACE: '1'
           CARGO_TERM_COLOR: always
         run: |
           $ErrorActionPreference = 'Stop'
-          $javaHome = 'E:\Program\Java\jdk8u504-b01'
-          $manifest = 'D:\RustCraft-Local\forge-runtime.json'
+          $javaHome = $env:RUSTCRAFT_JAVA8_HOME
+          $manifest = $env:RUSTCRAFT_FORGE_RUNTIME_MANIFEST
+          $lane = $env:RUSTCRAFT_LANE
           $env:JAVA8_HOME = $javaHome
           $env:JAVA_HOME = $javaHome
-          $lane = '${{ inputs.lane }}'
           & .\tools\run-rustcraft-tests.ps1 $lane -JavaHome $javaHome -ForgeRuntimeManifest $manifest
           if ($LASTEXITCODE -ne 0) { throw "RustCraft lane '$lane' failed with exit code $LASTEXITCODE" }
 
