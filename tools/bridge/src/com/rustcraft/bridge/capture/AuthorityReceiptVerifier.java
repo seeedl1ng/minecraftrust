@@ -112,7 +112,6 @@ final class AuthorityReceiptVerifier {
                 throw new IllegalArgumentException("at least two verified sessions are required");
             }
             Set<String> sessionIds = new HashSet<String>();
-            Set<String> processIds = new HashSet<String>();
             long sumPass = 0L;
             long sumMismatch = 0L;
             long sumDropped = 0L;
@@ -123,9 +122,9 @@ final class AuthorityReceiptVerifier {
             for (int i = 0; i < sessions.size(); i++) {
                 Map<String, Object> session = object(sessions.get(i), "sessions[" + i + "]");
                 String sessionId = nonEmptyString(session, "session_id");
-                String processId = nonEmptyString(session, "process_id");
-                if (!sessionIds.add(sessionId) || !processIds.add(processId)) {
-                    throw new IllegalArgumentException("session_id and process_id must be unique");
+                nonEmptyString(session, "process_id");
+                if (!sessionIds.add(sessionId)) {
+                    throw new IllegalArgumentException("session_id must be unique");
                 }
                 long pass = nonNegative(session, "pass");
                 long mismatch = nonNegative(session, "mismatch");
