@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import live_profile
+import transformer_verify
 
 
 def parsed_world():
@@ -173,6 +174,73 @@ public class Sample
                                                       {"bci": 4, "expect": "invokevirtual func_189555_a"}]},
             method, "")
         self.assertEqual([item["match"] for item in results], [True, True])
+
+
+class PacketCaptureTransformerVerificationTests(unittest.TestCase):
+    HOOK = {
+        "id": "S02",
+        "class": "net.minecraft.network.play.server.SPacketChunkData",
+        "method": "<init>",
+        "hook_type": "PACKET_CAPTURE",
+    }
+
+    def make_sequences(self):
+        shape = transformer_verify.expected_groups(self.HOOK)
+        groups = shape["groups"]
+        facade = transformer_verify.FACADE
+        pre = [
+            ("aload", ""),
+            ("invokespecial", "java/lang/Object.<init>"),
+            ("aload", ""),
+            ("return", ""),
+        ]
+        observe = [
+            ("aload", ""), ("aload", ""), ("iload_2", ""),
+            ("invokestatic", facade + ".packetCaptureObserve"),
+            ("astore", "10"),
+        ]
+        authority = [
+            ("aload", "10"), ("aload", ""), ("aload", ""), ("iload_2", ""),
+            ("invokestatic", facade + ".tryPacketAuthority"),
+            ("ifeq", "<target>"),
+        ]
+        commit = [
+            ("aload", "10"), ("aload", ""), ("aload", ""), ("iload_2", ""),
+            ("invokestatic", facade + ".packetCaptureCommit"),
+        ]
+        abort = [
+            ("astore", "11"), ("aload", "10"), ("aload", "11"),
+            ("invokestatic", facade + ".packetCaptureAbort"),
+            ("aload", "11"), ("athrow", ""),
+        ]
+        post = [
+            ("aconst_null", ""), ("astore", "10"),
+            ("aload", ""), ("invokespecial", "java/lang/Object.<init>"),
+            *observe,
+            *authority,
+            *commit, ("return", ""),
+            ("aload", ""),
+            *commit, ("return", ""),
+            *abort,
+        ]
+        return pre, groups, post
+
+    def test_s02_accepts_committed_authority_early_return(self):
+        pre, groups, post = self.make_sequences()
+        ok, detail = transformer_verify.group_in_sequences(pre, groups, post, 1)
+        self.assertTrue(ok, detail)
+
+    def test_s02_rejects_missing_authority_early_return_commit(self):
+        pre, groups, post = self.make_sequences()
+        commit = [
+            ("aload", "10"), ("aload", ""), ("aload", ""), ("iload_2", ""),
+            ("invokestatic", transformer_verify.FACADE + ".packetCaptureCommit"),
+        ]
+        start = post.index(("ifeq", "<target>")) + 1
+        self.assertEqual(post[start:start + len(commit)], commit)
+        del post[start:start + len(commit)]
+        ok, _ = transformer_verify.group_in_sequences(pre, groups, post, 1)
+        self.assertFalse(ok)
 
 
 if __name__ == "__main__":
