@@ -33,7 +33,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from join_probe import run_probe  # noqa: E402
 
-JAVA = Path(os.environ.get("JAVA_HOME", "D:/rustcraft-toolchains/temurin8/jdk8u504-b01")) / "bin" / "java.exe"
+JAVA_HOME = os.environ.get("JAVA8_HOME") or os.environ.get("JAVA_HOME") or "D:/rustcraft-toolchains/temurin8/jdk8u504-b01"
+JAVA = Path(JAVA_HOME).expanduser() / "bin" / "java.exe"
 if not JAVA.exists():
     fallback = Path("C:/Program Files/Eclipse Adoptium/jdk-8.0.504.1-hotspot/bin/java.exe")
     if fallback.exists():

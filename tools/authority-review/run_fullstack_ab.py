@@ -48,8 +48,7 @@ from run_region_write_campaign import light_mutation_steps  # noqa: E402
 RT = ROOT / "target" / "authority-smoke" / "runtimeC"
 FORGE_JAR = "forge-1.12.2-14.23.5.2846-universal.jar"
 VANILLA_JAR = "minecraft_server.1.12.2.jar"
-SRG_JAR = Path(r"D:\minecraftrust\third_party_reference\minecraft"
-               r"\minecraft_server.1.12.2.srg.jar")
+SRG_JAR = ROOT / "third_party_reference" / "minecraft" / "minecraft_server.1.12.2.srg.jar"
 OBSERVER_TWEAKER = "com.rustcraft.observer.MeasurementObserverTweaker"
 FML_TWEAKER = "net.minecraftforge.fml.common.launcher.FMLServerTweaker"
 RUSTCRAFT_TWEAKER = "com.rustcraft.coremod.LiveSessionAdmissionTweaker"

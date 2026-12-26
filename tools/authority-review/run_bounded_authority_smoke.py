@@ -89,7 +89,7 @@ def main() -> int:
         print(f"[ERROR] Port {port} is already held by PID {held_pid}!", file=sys.stderr)
         return 1
 
-    srg_jar = Path(r"D:\minecraftrust\third_party_reference\minecraft\minecraft_server.1.12.2.srg.jar")
+    srg_jar = ROOT / "third_party_reference" / "minecraft" / "minecraft_server.1.12.2.srg.jar"
     dll = ROOT / "target" / "release" / "rustcraft_ffi.dll"
     closure_receipt = ROOT / "target" / "authority-review" / "closure-input-receipt.json"
 

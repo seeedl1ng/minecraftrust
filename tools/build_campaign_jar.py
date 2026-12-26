@@ -8,11 +8,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-JDK8 = Path(r"C:\Program Files\Eclipse Adoptium\jdk-8.0.504.1-hotspot")
+DEFAULT_JDK8 = Path(r"C:\Program Files\Eclipse Adoptium\jdk-8.0.504.1-hotspot")
+JDK8 = Path(os.environ.get("JAVA8_HOME") or os.environ.get("JAVA_HOME") or str(DEFAULT_JDK8))
 JAVAC = JDK8 / "bin" / "javac.exe"
 JAR = JDK8 / "bin" / "jar.exe"
 
-SRG_JAR = Path(r"D:\minecraftrust\third_party_reference\minecraft\minecraft_server.1.12.2.srg.jar")
+SRG_JAR = ROOT / "third_party_reference" / "minecraft" / "minecraft_server.1.12.2.srg.jar"
 DEFAULT_OUT_JAR = ROOT / "target" / "rustcraft-campaign.jar"
 BUILD_DIR = ROOT / "target" / "campaign-coremod-build"
 
@@ -209,6 +210,8 @@ def build_observer_only(out_jar: Path) -> int:
 
 def main():
     parser = argparse.ArgumentParser(description="Build RustCraft campaign coremod jar")
+    parser.add_argument("--java-home", type=Path, default=None,
+                        help="JDK 8u504 home (overrides JAVA8_HOME / JAVA_HOME)")
     parser.add_argument("--target", choices=["A", "C"], default="C",
                         help="Target server runtime (A=Clean Forge 2860, C=Revelation 2846)")
     parser.add_argument("--output", type=Path, default=None,
@@ -225,6 +228,12 @@ def main():
                              "transformers + tick-identity MSPT sampler) and "
                              "exit")
     args = parser.parse_args()
+
+    global JDK8, JAVAC, JAR
+    if args.java_home is not None:
+        JDK8 = args.java_home.expanduser().resolve()
+    JAVAC = JDK8 / "bin" / "javac.exe"
+    JAR = JDK8 / "bin" / "jar.exe"
 
     if args.export_self_test:
         return export_check_self_test()
