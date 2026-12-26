@@ -198,9 +198,11 @@ public final class LiveCaptureScope {
                 throw new ScopeFailure("REGISTRY_EXCEEDS_U16");
             }
             int bits = Math.max(9, 32 - Integer.numberOfLeadingZeros(size - 1));
-            if (bits != scope.stateWidthBits) throw new ScopeFailure("STATE_WIDTH_MISMATCH"
-                    + ": binding sees " + size + " entries -> " + bits
-                    + " bits, scope pinned " + scope.stateWidthBits + " bits");
+            if (bits != scope.stateWidthBits) {
+                throw new ScopeFailure("STATE_WIDTH_MISMATCH",
+                        "binding sees " + size + " entries -> " + bits
+                                + " bits, scope pinned " + scope.stateWidthBits + " bits");
+            }
             if (!scope.perChunkStateIdLimit)
                 for (Integer id : aliases.values())
                     if (id < 0 || id >= (1 << scope.stateWidthBits))
