@@ -1,0 +1,71 @@
+name: RustCraft Live Capture
+
+on:
+  workflow_dispatch:
+    inputs:
+      lane:
+        description: Test lane to execute
+        required: true
+        type: choice
+        options:
+          - live-capture
+          - live-transformer
+          - live-profile
+        default: live-capture
+
+# Trusted local runner only: it holds hash-pinned external Forge artifacts.
+# Do not trigger this workflow from pull_request or pull_request_target.
+permissions:
+  contents: read
+
+concurrency:
+  group: rustcraft-live-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  live-capture:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Windows, X64, rustcraft-live-capture]
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          clean: true
+
+      - name: Validate runner prerequisites
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $javaHome = 'E:\Program\Java\jdk8u504-b01'
+          $manifest = 'D:\RustCraft-Local\forge-runtime.json'
+          if (-not (Test-Path (Join-Path $javaHome 'bin\java.exe'))) { throw "JDK 8u504 not found: $javaHome" }
+          if (-not (Test-Path (Join-Path $javaHome 'bin\javac.exe'))) { throw "JDK 8u504 javac not found: $javaHome" }
+          if (-not (Test-Path $manifest)) { throw "Local Forge runtime manifest not found: $manifest" }
+          & (Join-Path $javaHome 'bin\java.exe') -version
+          & (Join-Path $javaHome 'bin\javac.exe') -version
+
+      - name: Run selected RustCraft lane
+        shell: pwsh
+        env:
+          RUST_BACKTRACE: 1
+          CARGO_TERM_COLOR: always
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $javaHome = 'E:\Program\Java\jdk8u504-b01'
+          $manifest = 'D:\RustCraft-Local\forge-runtime.json'
+          $env:JAVA8_HOME = $javaHome
+          $env:JAVA_HOME = $javaHome
+          $lane = '${{ inputs.lane }}'
+          & .\tools\run-rustcraft-tests.ps1 $lane -JavaHome $javaHome -ForgeRuntimeManifest $manifest
+          if ($LASTEXITCODE -ne 0) { throw "RustCraft lane '$lane' failed with exit code $LASTEXITCODE" }
+
+      - name: Upload run receipts and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustcraft-${{ inputs.lane }}-${{ github.run_id }}
+          path: target/rustcraft-tests/runs/**
+          if-no-files-found: warn
+          retention-days: 14
