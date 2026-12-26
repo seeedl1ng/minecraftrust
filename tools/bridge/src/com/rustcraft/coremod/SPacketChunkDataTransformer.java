@@ -246,7 +246,7 @@ public class SPacketChunkDataTransformer implements IClassTransformer {
         observe.add(new VarInsnNode(Opcodes.ALOAD, 1));
         observe.add(new VarInsnNode(Opcodes.ILOAD, 2));
         observe.add(new MethodInsnNode(Opcodes.INVOKESTATIC,
-                "com/rustcraft/bridge/capture/PacketAuthorityExperiment", "tryAuthority",
+                "com/rustcraft/bridge/capture/LiveWriterHooks", "tryPacketAuthority",
                 "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;I)Z", false));
         observe.add(new JumpInsnNode(Opcodes.IFEQ, continueJava));
         observe.add(new InsnNode(Opcodes.RETURN));
@@ -298,7 +298,7 @@ public class SPacketChunkDataTransformer implements IClassTransformer {
      * Injected bytecode:
      *   ALOAD 0  (this)
      *   ALOAD 1  (packetBuffer)
-     *   INVOKESTATIC com/rustcraft/bridge/capture/PacketAuthorityExperiment.tryWritePacketDataDirect(Ljava/lang/Object;Ljava/lang/Object;)Z
+     *   INVOKESTATIC com/rustcraft/bridge/capture/LiveWriterHooks.tryWritePacketDataDirect(Ljava/lang/Object;Ljava/lang/Object;)Z
      *   IFEQ continueOriginal
      *   RETURN
      *   continueOriginal:
@@ -312,7 +312,7 @@ public class SPacketChunkDataTransformer implements IClassTransformer {
         hook.add(new VarInsnNode(Opcodes.ALOAD, 1));
         hook.add(new MethodInsnNode(
                 Opcodes.INVOKESTATIC,
-                "com/rustcraft/bridge/capture/PacketAuthorityExperiment",
+                "com/rustcraft/bridge/capture/LiveWriterHooks",
                 "tryWritePacketDataDirect",
                 "(Ljava/lang/Object;Ljava/lang/Object;)Z",
                 false
