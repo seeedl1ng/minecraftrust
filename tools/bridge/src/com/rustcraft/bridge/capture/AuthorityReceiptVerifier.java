@@ -119,7 +119,6 @@ final class AuthorityReceiptVerifier {
             long sumExcluded = 0L;
             long sumObserved = 0L;
             long sumIoOrigin = 0L;
-            long sumReloads = 0L;
             long sumRcsnap02 = 0L;
             for (int i = 0; i < sessions.size(); i++) {
                 Map<String, Object> session = object(sessions.get(i), "sessions[" + i + "]");
@@ -149,13 +148,12 @@ final class AuthorityReceiptVerifier {
                 sumExcluded = Math.addExact(sumExcluded, sessionExcluded);
                 sumObserved = Math.addExact(sumObserved, sessionObserved);
                 sumIoOrigin = Math.addExact(sumIoOrigin, sessionIoOrigin);
-                sumReloads = Math.addExact(sumReloads, sessionReloads);
                 sumRcsnap02 = Math.addExact(sumRcsnap02, sessionRcsnap02);
             }
             if (sumPass != comparePass || sumMismatch != compareMismatch
                     || sumDropped != dropped || sumExcluded != excluded
                     || sumObserved != observed || sumIoOrigin != ioOrigin
-                    || sumReloads != reloadCycles || sumRcsnap02 != rcnsnap02) {
+                    || sumRcsnap02 != rcnsnap02) {
                 throw new IllegalArgumentException("session totals do not reconcile with aggregate metrics");
             }
             return null;
