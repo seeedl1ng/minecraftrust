@@ -25,6 +25,12 @@ DECLARATION = re.compile(r"^  (?:public |protected |private |static |final |abst
                          r"[\w.$<>\[\], ]+?\s(\S+)\(([^()]*(?:\([^()]*\)[^()]*)*)\)(?:\s+throws\s+[\w.$, ]+)?;$")
 INSTRUCTION = re.compile(r"^ +(\d+): (\S+)(.*)$")
 FACADE = "com/rustcraft/bridge/capture/LiveWriterHooks"
+PACKET_CLASS = "net.minecraft.network.play.server.SPacketChunkData"
+PACKET_BUFFER_DESCRIPTOR = "(Lnet/minecraft/network/PacketBuffer;)V"
+PACKET_WRITE_METHOD_KEYS = {
+    "func_148840_b" + PACKET_BUFFER_DESCRIPTOR,
+    "writePacketData" + PACKET_BUFFER_DESCRIPTOR,
+}
 
 OP_BY_NAME = {v: k for k, v in {
     "nop": 0, "aconst_null": 1, "iconst_1": 4, "aload": 25, "aload_0": 42, "aload_1": 43,
@@ -202,15 +208,36 @@ def expected_groups(hook: dict) -> list:
         # separate group — it precedes the super call, observe follows it).
         observe = [("aload", ""), ("aload", ""), ("iload_2", ""),
                    ("invokestatic", FACADE + ".packetCaptureObserve"), ("astore", "")]
+        authority = [("aload", ""), ("aload", ""), ("aload", ""), ("iload_2", ""),
+                     ("invokestatic", FACADE + ".tryPacketAuthority"),
+                     ("ifeq", ""), ("return", "")]
         commit = [("aload", ""), ("aload", ""), ("aload", ""), ("iload_2", ""),
                   ("invokestatic", FACADE + ".packetCaptureCommit")]
         abort = [("astore", ""), ("aload", ""), ("aload", ""),
                  ("invokestatic", FACADE + ".packetCaptureAbort"), ("aload", ""), ("athrow", "")]
-        return {"groups": [(pre_init, "once"), (observe, "begin"), (commit, "end"),
-                           (abort, "handler")],
+        return {"groups": [(pre_init, "once"), (observe, "begin"), (authority, "once"),
+                           (commit, "end"), (abort, "handler")],
                 "returns_bracketed": 1, "catchalls_added": 1,
                 "absent": [("invokestatic", "NativeChunkPacket.populatePacket")]}
     raise RuntimeError("no injection shape for " + hook["id"])
+
+
+def auxiliary_injection_group(class_name: str, method_key: str) -> list | None:
+    """Explicit non-plan injection owned by SPacketChunkDataTransformer."""
+    if class_name == PACKET_CLASS and method_key in PACKET_WRITE_METHOD_KEYS:
+        return [("aload", ""), ("aload", ""),
+                ("invokestatic", FACADE + ".tryWritePacketDataDirect"),
+                ("ifeq", ""), ("return", "")]
+    return None
+
+
+def matches_group_at_entry(instructions: list, group: list) -> bool:
+    if len(instructions) < len(group):
+        return False
+    return all(actual_opcode == expected_opcode
+               and (not expected_fragment or expected_fragment in actual_rest)
+               for (actual_opcode, actual_rest), (expected_opcode, expected_fragment)
+               in zip(instructions, group))
 
 
 def check_before_anchor(instructions: list, group: list, anchor: tuple) -> tuple:
@@ -296,6 +323,17 @@ def verify(pre_dir: Path, post_dir: Path, plan: list, javap_exe: Path, profile: 
     for hook in plan:
         by_class.setdefault(hook["class"], []).append(hook)
 
+    # SPacketChunkDataTransformer also inserts one default-off direct-write
+    # dispatch at writePacketData entry. Require exactly one recognized method
+    # shape so an alias change or duplicate target cannot silently widen scope.
+    packet_pre_keys = set(pre_methods.get(PACKET_CLASS, {}))
+    packet_post_keys = set(post_methods.get(PACKET_CLASS, {}))
+    packet_pre_targets = packet_pre_keys & PACKET_WRITE_METHOD_KEYS
+    packet_post_targets = packet_post_keys & PACKET_WRITE_METHOD_KEYS
+    if len(packet_pre_targets) != 1 or packet_pre_targets != packet_post_targets:
+        failures.append({"class": PACKET_CLASS, "status": "AUXILIARY_METHOD_INVENTORY_MISMATCH",
+                         "pre": sorted(packet_pre_targets), "post": sorted(packet_post_targets)})
+
     for cls in classes:
         if cls not in post_hashes:
             continue
@@ -345,12 +383,32 @@ def verify(pre_dir: Path, post_dir: Path, plan: list, javap_exe: Path, profile: 
             if not ok:
                 failures.append({"id": hook["id"], "status": "FINGERPRINT_MISMATCH", "detail": detail})
                 continue
-        # non-hooked methods byte-identical (independent structural diff)
+        # Non-hooked methods remain byte-identical except for the one
+        # explicitly-owned SPacketChunkData direct-write entry dispatch. For that
+        # method, require the exact entry prefix and the complete original tail.
         for key, pre_body in pre_methods.get(cls, {}).items():
             if key in hooked_keys:
                 continue
             post_body = post_methods[cls].get(key)
-            if post_body != pre_body:
+            auxiliary_group = auxiliary_injection_group(cls, key)
+            if auxiliary_group is not None:
+                if post_body is None:
+                    failures.append({"class": cls, "method": key,
+                                     "status": "POST_METHOD_MISSING"})
+                    continue
+                post_seq = post_body["instructions"]
+                if not matches_group_at_entry(post_seq, auxiliary_group):
+                    failures.append({"class": cls, "method": key,
+                                     "status": "AUXILIARY_INJECTION_MISMATCH",
+                                     "detail": "direct-write dispatch is not the exact method-entry prefix"})
+                    continue
+                ok, detail = group_in_sequences(pre_body["instructions"], [],
+                                                 post_seq[len(auxiliary_group):], 0)
+                if not ok:
+                    failures.append({"class": cls, "method": key,
+                                     "status": "AUXILIARY_INJECTION_MISMATCH",
+                                     "detail": detail})
+            elif post_body != pre_body:
                 failures.append({"class": cls, "method": key,
                                  "status": "UNEXPECTED_MODIFICATION"})
     # duplicate-instrumentation proof: exactly one begin marker per bracketed method
